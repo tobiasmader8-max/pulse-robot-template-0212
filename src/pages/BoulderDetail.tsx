@@ -1,15 +1,40 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type TouchEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type TouchEvent,
+} from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bookmark, Check, ChevronLeft, ChevronRight, Heart, Info, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Info,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate, today } from "@/lib/holds";
 import type { AscentStyle, Boulder } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
+import { navDirection } from "@/lib/navDirection";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ConfirmDelete from "@/components/ConfirmDelete";
@@ -27,8 +52,10 @@ const STYLE_OPTIONS: { value: AscentStyle; label: string }[] = [
 
 const ROW = "flex items-center justify-between";
 const ROW_LABEL = "shrink-0 pl-4 text-[17px]";
-const ICON_BUTTON = "flex h-10 w-10 items-center justify-center text-primary transition-opacity active:opacity-50";
-const BAR_BUTTON = "glass flex h-12 w-12 items-center justify-center rounded-full";
+const ICON_BUTTON =
+  "flex h-10 w-10 items-center justify-center text-primary transition-opacity active:opacity-50";
+const BAR_BUTTON =
+  "glass flex h-12 w-12 items-center justify-center rounded-full";
 
 /** Attempts counted in this session, kept while swiping between boulders. */
 const attemptCounts = new Map<string, number>();
@@ -83,7 +110,9 @@ function LogDialog({
         queryClient.invalidateQueries({ queryKey: ["boulders"] }),
         queryClient.invalidateQueries({ queryKey: ["boulder", boulderId] }),
       ]);
-      toast.success(style === "project" ? "Versuch geloggt" : "Begehung geloggt");
+      toast.success(
+        style === "project" ? "Versuch geloggt" : "Begehung geloggt",
+      );
       onLogged();
       onOpenChange(false);
     } catch (err) {
@@ -98,10 +127,17 @@ function LogDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Begehung loggen</DialogTitle>
-          <DialogDescription>Der Eintrag landet in deinem Logbuch und ist für andere sichtbar.</DialogDescription>
+          <DialogDescription>
+            Der Eintrag landet in deinem Logbuch und ist für andere sichtbar.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <Segmented label="Art der Begehung" value={style} onChange={(v) => setStyle(v)} options={STYLE_OPTIONS} />
+          <Segmented
+            label="Art der Begehung"
+            value={style}
+            onChange={(v) => setStyle(v)}
+            options={STYLE_OPTIONS}
+          />
           <div className="ios-list">
             <label className={ROW}>
               <span className={ROW_LABEL}>Datum</span>
@@ -148,10 +184,22 @@ function LogDialog({
   );
 }
 
-function DetailsSheet({ boulder: b, open, onOpenChange }: { boulder: Boulder; open: boolean; onOpenChange: (o: boolean) => void }) {
+function DetailsSheet({
+  boulder: b,
+  open,
+  onOpenChange,
+}: {
+  boulder: Boulder;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+}) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const ascents = useQuery({ queryKey: ["ascents", b.id], queryFn: () => api.listAscents(b.id), enabled: open });
+  const ascents = useQuery({
+    queryKey: ["ascents", b.id],
+    queryFn: () => api.listAscents(b.id),
+    enabled: open,
+  });
 
   const removeAscent = async (id: string) => {
     try {
@@ -179,11 +227,17 @@ function DetailsSheet({ boulder: b, open, onOpenChange }: { boulder: Boulder; op
 
         <div className="rounded-xl bg-card px-4 py-3">
           <Legend holds={b.holds} />
-          {b.description && <p className="mt-3 whitespace-pre-line text-[15px]">{b.description}</p>}
+          {b.description && (
+            <p className="mt-3 whitespace-pre-line text-[15px]">
+              {b.description}
+            </p>
+          )}
         </div>
 
         <div>
-          <h3 className="section-label">Begehungen{ascents.data?.length ? ` (${ascents.data.length})` : ""}</h3>
+          <h3 className="section-label">
+            Begehungen{ascents.data?.length ? ` (${ascents.data.length})` : ""}
+          </h3>
           {ascents.isLoading && <Spinner className="py-6" />}
           {ascents.data?.length === 0 && (
             <p className="mt-1.5 rounded-xl bg-card px-4 py-3 text-[15px] text-muted-foreground">
@@ -193,7 +247,10 @@ function DetailsSheet({ boulder: b, open, onOpenChange }: { boulder: Boulder; op
           {!!ascents.data?.length && (
             <ul className="ios-list mt-1.5">
               {ascents.data.map((a) => (
-                <li key={a.id} className="flex items-start gap-3 py-2.5 pl-4 pr-2">
+                <li
+                  key={a.id}
+                  className="flex items-start gap-3 py-2.5 pl-4 pr-2"
+                >
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-[17px]">
                       <span className="truncate">{a.user_name}</span>
@@ -201,9 +258,15 @@ function DetailsSheet({ boulder: b, open, onOpenChange }: { boulder: Boulder; op
                     </p>
                     <p className="text-[13px] text-muted-foreground">
                       {formatDate(a.climbed_at)}
-                      {a.attempts ? ` · ${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}` : ""}
+                      {a.attempts
+                        ? ` · ${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}`
+                        : ""}
                     </p>
-                    {a.notes && <p className="mt-1 whitespace-pre-line break-words text-[15px]">{a.notes}</p>}
+                    {a.notes && (
+                      <p className="mt-1 whitespace-pre-line break-words text-[15px]">
+                        {a.notes}
+                      </p>
+                    )}
                   </div>
                   {a.user_id === user?.id ? (
                     <button
@@ -234,33 +297,54 @@ export default function BoulderDetail() {
   const nav = (location.state ?? {}) as NavState;
   const queryClient = useQueryClient();
   const [sheet, setSheet] = useState<"log" | "save" | "details" | null>(null);
-  const [attempts, setAttempts] = useState(() => attemptCounts.get(boulderId) ?? 0);
+  const [attempts, setAttempts] = useState(
+    () => attemptCounts.get(boulderId) ?? 0,
+  );
   const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  const entered = navDirection(location.pathname);
+  /** Bumped after a successful log to replay the send animation. */
+  const [sends, setSends] = useState(0);
+  const [tick, setTick] = useState<"up" | "down">("up");
+  const [likePulse, setLikePulse] = useState(0);
 
-  useEffect(() => setAttempts(attemptCounts.get(boulderId) ?? 0), [boulderId]);
+  useEffect(() => {
+    setAttempts(attemptCounts.get(boulderId) ?? 0);
+    setSends(0);
+    setLikePulse(0);
+  }, [boulderId]);
 
   const boulder = useQuery({
     queryKey: ["boulder", boulderId],
     queryFn: async () => {
-      const { boulder: fresh, wall: freshWall } = await api.getBoulderPage(boulderId);
+      const { boulder: fresh, wall: freshWall } =
+        await api.getBoulderPage(boulderId);
       queryClient.setQueryData(["wall", freshWall.id], freshWall);
       return fresh;
     },
     // Show the boulder instantly from any list that already holds it.
     placeholderData: () =>
       [
-        ...queryClient.getQueriesData<Boulder[]>({ queryKey: ["boulders"] }).flatMap(([, list]) => list ?? []),
+        ...queryClient
+          .getQueriesData<Boulder[]>({ queryKey: ["boulders"] })
+          .flatMap(([, list]) => list ?? []),
         ...(queryClient.getQueryData<Boulder[]>(["likes"]) ?? []),
       ].find((x) => x.id === boulderId),
   });
   const wallId = boulder.data?.wall_id ?? "";
-  const wall = useQuery({ queryKey: ["wall", wallId], queryFn: () => api.getWall(wallId), enabled: !!wallId });
+  const wall = useQuery({
+    queryKey: ["wall", wallId],
+    queryFn: () => api.getWall(wallId),
+    enabled: !!wallId,
+  });
   const siblings = useQuery({
     queryKey: ["boulders", wallId],
     queryFn: () => api.listBoulders(wallId),
     enabled: !!wallId && !nav.ids,
   });
-  const mine = useQuery({ queryKey: ["my-ascents"], queryFn: () => api.listMyAscents() });
+  const mine = useQuery({
+    queryKey: ["my-ascents"],
+    queryFn: () => api.listMyAscents(),
+  });
 
   const ids = nav.ids ?? siblings.data?.map((x) => x.id) ?? [];
   const index = ids.indexOf(boulderId);
@@ -270,14 +354,19 @@ export default function BoulderDetail() {
   const go = useCallback(
     (dir: "next" | "prev") => {
       const id = dir === "next" ? nextId : prevId;
-      if (id) navigate(`/boulder/${id}`, { replace: true, state: { ids: nav.ids, dir } });
+      if (id)
+        navigate(`/boulder/${id}`, {
+          replace: true,
+          state: { ids: nav.ids, dir },
+        });
     },
     [navigate, nextId, prevId, nav.ids],
   );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (sheet || (e.target as HTMLElement).closest("input, textarea, select")) return;
+      if (sheet || (e.target as HTMLElement).closest("input, textarea, select"))
+        return;
       if (e.key === "ArrowRight") go("next");
       if (e.key === "ArrowLeft") go("prev");
     };
@@ -288,7 +377,9 @@ export default function BoulderDetail() {
   const onTouchStart = (e: TouchEvent) => {
     const zoomed = (e.target as Element).closest('[data-zoomed="true"]');
     touch.current =
-      !sheet && e.touches.length === 1 && !zoomed ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+      !sheet && e.touches.length === 1 && !zoomed
+        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+        : null;
   };
   const onTouchEnd = (e: TouchEvent) => {
     const start = touch.current;
@@ -296,11 +387,17 @@ export default function BoulderDetail() {
     if (!start || e.touches.length > 0) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.8 || Date.now() - start.t > 700) return;
+    if (
+      Math.abs(dx) < 56 ||
+      Math.abs(dx) < Math.abs(dy) * 1.8 ||
+      Date.now() - start.t > 700
+    )
+      return;
     go(dx < 0 ? "next" : "prev");
   };
 
-  if (boulder.isLoading || (wall.isLoading && !wall.data)) return <Spinner full />;
+  if (boulder.isLoading || (wall.isLoading && !wall.data))
+    return <Spinner full />;
   const loadError = boulder.error ?? wall.error;
   if (loadError || !boulder.data || !wall.data) {
     return (
@@ -309,7 +406,9 @@ export default function BoulderDetail() {
           Zu den Hallen
         </Link>
         <div className="mt-4">
-          <ErrorNote>{errorMessage(loadError ?? "Boulder nicht gefunden.")}</ErrorNote>
+          <ErrorNote>
+            {errorMessage(loadError ?? "Boulder nicht gefunden.")}
+          </ErrorNote>
         </div>
       </div>
     );
@@ -317,17 +416,25 @@ export default function BoulderDetail() {
   const b = boulder.data;
   const w = wall.data;
   const own = b.created_by === user?.id;
-  const sent = !!mine.data?.some((a) => a.boulder_id === b.id && a.style !== "project");
+  const sent = !!mine.data?.some(
+    (a) => a.boulder_id === b.id && a.style !== "project",
+  );
 
   const count = (delta: number) => {
     const next = Math.max(0, attempts + delta);
+    setTick(delta > 0 ? "up" : "down");
     attemptCounts.set(b.id, next);
     setAttempts(next);
   };
 
   const toggleLike = async () => {
     const liked = !b.liked;
-    queryClient.setQueryData(["boulder", b.id], { ...b, liked, like_count: b.like_count + (liked ? 1 : -1) });
+    setLikePulse((n) => n + 1);
+    queryClient.setQueryData(["boulder", b.id], {
+      ...b,
+      liked,
+      like_count: b.like_count + (liked ? 1 : -1),
+    });
     try {
       await api.setLiked(b.id, liked);
       queryClient.invalidateQueries({ queryKey: ["boulders"] });
@@ -349,7 +456,11 @@ export default function BoulderDetail() {
   };
 
   return (
-    <div className="flex h-[100dvh] flex-col overflow-hidden" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div
+      className="flex h-[100dvh] flex-col overflow-hidden"
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <header className="flex h-12 shrink-0 items-center px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
         <Link
           to={`/wall/${w.id}`}
@@ -360,23 +471,41 @@ export default function BoulderDetail() {
         </Link>
         {index >= 0 && ids.length > 1 && (
           <div className="flex items-center text-muted-foreground">
-            <button onClick={() => go("prev")} disabled={!prevId} aria-label="Vorheriger Boulder" className="hidden h-9 w-8 items-center justify-center disabled:opacity-30 sm:flex">
+            <button
+              onClick={() => go("prev")}
+              disabled={!prevId}
+              aria-label="Vorheriger Boulder"
+              className="hidden h-9 w-8 items-center justify-center disabled:opacity-30 sm:flex"
+            >
               <ChevronLeft className="h-5 w-5" />
             </button>
             <span className="tabular text-[13px]">
               {index + 1} / {ids.length}
             </span>
-            <button onClick={() => go("next")} disabled={!nextId} aria-label="Nächster Boulder" className="hidden h-9 w-8 items-center justify-center disabled:opacity-30 sm:flex">
+            <button
+              onClick={() => go("next")}
+              disabled={!nextId}
+              aria-label="Nächster Boulder"
+              className="hidden h-9 w-8 items-center justify-center disabled:opacity-30 sm:flex"
+            >
               <ChevronRight className="h-5 w-5" />
             </button>
           </div>
         )}
         <div className="glass ml-auto mr-3 flex items-center rounded-full px-1 active:!scale-100">
-          <button onClick={() => setSheet("save")} aria-label="In Playlist sichern" className={ICON_BUTTON}>
+          <button
+            onClick={() => setSheet("save")}
+            aria-label="In Playlist sichern"
+            className={ICON_BUTTON}
+          >
             <Bookmark className="h-[22px] w-[22px]" />
           </button>
           {own && (
-            <Link to={`/boulder/${b.id}/edit`} aria-label="Boulder bearbeiten" className={ICON_BUTTON}>
+            <Link
+              to={`/boulder/${b.id}/edit`}
+              aria-label="Boulder bearbeiten"
+              className={ICON_BUTTON}
+            >
               <Pencil className="h-[21px] w-[21px]" />
             </Link>
           )}
@@ -396,30 +525,61 @@ export default function BoulderDetail() {
 
       <div
         key={b.id}
-        className={cn("flex min-h-0 flex-1 flex-col", nav.dir === "next" && "slide-from-right", nav.dir === "prev" && "slide-from-left")}
+        className={cn(
+          "flex min-h-0 flex-1 flex-col",
+          nav.dir === "next" && "slide-from-right",
+          nav.dir === "prev" && "slide-from-left",
+          !nav.dir && entered === "push" && "nav-push",
+          !nav.dir && entered === "pop" && "nav-pop",
+        )}
       >
         <div className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pt-1">
           <div className="shrink-0">
-            <p className="rounded-font tabular text-[34px] font-bold leading-none">{b.grade}</p>
+            <p className="rounded-font tabular text-[34px] font-bold leading-none">
+              {b.grade}
+            </p>
             <p className="tabular mt-1.5 text-[13px] text-muted-foreground">
-              {b.ascent_count} {b.ascent_count === 1 ? "Begehung" : "Begehungen"}
+              {b.ascent_count}{" "}
+              {b.ascent_count === 1 ? "Begehung" : "Begehungen"}
             </p>
           </div>
           <div className="min-w-0 text-right">
-            <h1 className="line-clamp-2 break-words text-[22px] font-semibold leading-tight">{b.name}</h1>
-            <p className="mt-0.5 truncate text-[17px] text-muted-foreground">{b.creator_name}</p>
+            <h1 className="line-clamp-2 break-words text-[22px] font-semibold leading-tight">
+              {b.name}
+            </h1>
+            <p className="mt-0.5 truncate text-[17px] text-muted-foreground">
+              {b.creator_name}
+            </p>
           </div>
         </div>
 
         <div className="min-h-0 flex-1">
-          <WallCanvas imageUrl={w.image_url}
-            placeholderUrl={w.thumb_url} width={w.width} height={w.height} holds={b.holds} fill className="bg-transparent" />
+          <WallCanvas
+            imageUrl={w.image_url}
+            placeholderUrl={w.thumb_url}
+            width={w.width}
+            height={w.height}
+            holds={b.holds}
+            fill
+            className="bg-transparent"
+          />
         </div>
       </div>
 
       <footer className="pb-safe shrink-0">
-        <p className="tabular pt-2 text-center text-[13px] text-muted-foreground" aria-live="polite">
-          <span className="rounded-font text-[17px] font-semibold text-foreground">{attempts}</span>{" "}
+        <p
+          className="tabular pt-2 text-center text-[13px] text-muted-foreground"
+          aria-live="polite"
+        >
+          <span
+            key={attempts}
+            className={cn(
+              "rounded-font inline-block text-[17px] font-semibold text-foreground",
+              `tick-${tick}`,
+            )}
+          >
+            {attempts}
+          </span>{" "}
           {attempts === 1 ? "Versuch" : "Versuche"}
         </p>
         <div className="mx-auto flex max-w-md items-center justify-between px-5 pb-3 pt-1">
@@ -429,7 +589,13 @@ export default function BoulderDetail() {
             aria-label={b.liked ? "Gefällt mir entfernen" : "Gefällt mir"}
             className={cn(BAR_BUTTON, "relative")}
           >
-            <Heart className="h-6 w-6" fill={b.liked ? "#FF3B30" : "none"} stroke={b.liked ? "#FF3B30" : "currentColor"} strokeWidth={2} />
+            <Heart
+              key={likePulse}
+              className={cn("h-6 w-6", likePulse > 0 && b.liked && "heart-pop")}
+              fill={b.liked ? "#FF3B30" : "none"}
+              stroke={b.liked ? "#FF3B30" : "currentColor"}
+              strokeWidth={2}
+            />
             {b.like_count > 0 && (
               <span className="tabular absolute -right-1 -top-1 z-10 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[11px] font-bold text-white">
                 {b.like_count}
@@ -450,9 +616,14 @@ export default function BoulderDetail() {
             className={cn(
               "glass-prominent flex h-[68px] w-[68px] items-center justify-center rounded-full",
               sent && "[--tint:135_59%_45%]",
+              sends > 0 && "send-burst",
             )}
           >
-            <Check className="h-9 w-9" strokeWidth={3} />
+            <Check
+              key={sends}
+              className={cn("h-9 w-9", sends > 0 && "send-check")}
+              strokeWidth={3}
+            />
           </button>
           <button
             onClick={() => count(1)}
@@ -461,7 +632,11 @@ export default function BoulderDetail() {
           >
             <Plus className="h-6 w-6" strokeWidth={2.4} />
           </button>
-          <button onClick={() => setSheet("details")} aria-label="Details und Begehungen" className={BAR_BUTTON}>
+          <button
+            onClick={() => setSheet("details")}
+            aria-label="Details und Begehungen"
+            className={BAR_BUTTON}
+          >
             <Info className="h-6 w-6" strokeWidth={2} />
           </button>
         </div>
@@ -472,10 +647,21 @@ export default function BoulderDetail() {
         attempts={attempts}
         open={sheet === "log"}
         onOpenChange={(o) => setSheet(o ? "log" : null)}
-        onLogged={() => count(-attempts)}
+        onLogged={() => {
+          count(-attempts);
+          setSends((n) => n + 1);
+        }}
       />
-      <SaveSheet boulderId={b.id} open={sheet === "save"} onOpenChange={(o) => setSheet(o ? "save" : null)} />
-      <DetailsSheet boulder={b} open={sheet === "details"} onOpenChange={(o) => setSheet(o ? "details" : null)} />
+      <SaveSheet
+        boulderId={b.id}
+        open={sheet === "save"}
+        onOpenChange={(o) => setSheet(o ? "save" : null)}
+      />
+      <DetailsSheet
+        boulder={b}
+        open={sheet === "details"}
+        onOpenChange={(o) => setSheet(o ? "details" : null)}
+      />
     </div>
   );
 }

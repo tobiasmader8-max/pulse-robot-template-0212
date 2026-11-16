@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { HOLD_META } from "@/lib/holds";
 import type { Hold } from "@/lib/types";
@@ -30,16 +30,23 @@ interface Props {
 const MAX_ZOOM = 6;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+type RingMotion = "draw" | "pop" | undefined;
+
 const HoldRing = memo(function HoldRing({
   hold,
   imgW,
   imgH,
   selected,
+  motion,
+  delay,
 }: {
   hold: Hold;
   imgW: number;
   imgH: number;
   selected: boolean;
+  motion: RingMotion;
+  /** Milliseconds before this ring starts drawing, so the line reads from start to top. */
+  delay: number;
 }) {
   const meta = HOLD_META[hold.type];
   const cx = hold.x * imgW;
@@ -48,11 +55,19 @@ const HoldRing = memo(function HoldRing({
   const sw = imgW * 0.0045;
   const badge = Math.max(r * 0.42, imgW * 0.013);
   const offset = r * 0.7071;
+  const draw = motion === "draw" ? { pathLength: 1, className: "ring-draw" } : {};
   return (
-    <g data-hold={hold.id} style={selected ? { touchAction: "none", cursor: "grab" } : undefined}>
+    <g
+      data-hold={hold.id}
+      className={motion === "pop" ? "ring-pop" : undefined}
+      style={{
+        ...(selected ? { touchAction: "none", cursor: "grab" } : undefined),
+        ...(motion === "draw" ? ({ "--ring-delay": `${delay}ms` } as React.CSSProperties) : undefined),
+      }}
+    >
       <circle cx={cx} cy={cy} r={r + sw} fill="transparent" />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={meta.color} strokeWidth={sw} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...draw} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={meta.color} strokeWidth={sw} {...draw} />
       {selected && (
         <circle
           cx={cx}
@@ -65,7 +80,7 @@ const HoldRing = memo(function HoldRing({
         />
       )}
       {hold.n != null && (
-        <>
+        <g className={motion === "draw" ? "ring-badge" : undefined}>
           <circle cx={cx + offset} cy={cy - offset} r={badge} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
           <text
             x={cx + offset}
@@ -79,11 +94,20 @@ const HoldRing = memo(function HoldRing({
           >
             {hold.n}
           </text>
-        </>
+        </g>
       )}
     </g>
   );
 });
+
+const TYPE_RANK = { start: 0, foot: 1, hold: 1, top: 2 } as const;
+
+/** Start holds first, then upwards, the top last — the order a climber reads the line. */
+function drawDelays(holds: Hold[]) {
+  const order = [...holds].sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type] || b.y - a.y);
+  const step = Math.min(55, 380 / Math.max(1, order.length));
+  return new Map(order.map((h, i) => [h.id, Math.round(i * step)]));
+}
 
 export default function WallCanvas({
   imageUrl,
@@ -235,6 +259,10 @@ export default function WallCanvas({
     else onTap?.(toPoint(e));
   };
 
+  // Computed once per mount: later edits must not restart the entrance.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const delays = useMemo(() => (editable ? null : drawDelays(holds)), []);
+
   const fitW = Math.min(box.w, (box.h * width) / height);
   const innerW = fitW * zoom;
   const innerH = (innerW * height) / width;
@@ -271,7 +299,15 @@ export default function WallCanvas({
               onPointerCancel={() => (gesture.current = null)}
             >
               {holds.map((h) => (
-                <HoldRing key={h.id} hold={h} imgW={width} imgH={height} selected={editable === true && h.id === selectedId} />
+                <HoldRing
+                  key={h.id}
+                  hold={h}
+                  imgW={width}
+                  imgH={height}
+                  selected={editable === true && h.id === selectedId}
+                  motion={editable ? "pop" : "draw"}
+                  delay={delays?.get(h.id) ?? 0}
+                />
               ))}
             </svg>
           </div>

@@ -301,6 +301,169 @@
   }
 }
 
+/* ------------------------------------------------------------------ motion
+   Motion explains where things come from and confirms what was done.
+   Everything is short; nothing delays content. */
+
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Pages enter from the side they sit on in the hierarchy. */
+.nav-push {
+  animation: nav-push 280ms var(--ease-out);
+}
+.nav-pop {
+  animation: nav-pop 280ms var(--ease-out);
+}
+.nav-fade {
+  animation: nav-fade 180ms ease-out;
+}
+@keyframes nav-push {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+@keyframes nav-pop {
+  from {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+}
+@keyframes nav-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Boulder view: rings draw in climbing order, start to top. */
+.ring-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: ring-draw 420ms var(--ease-out) var(--ring-delay, 0ms) forwards;
+}
+.ring-badge {
+  opacity: 0;
+  animation: nav-fade 200ms ease-out calc(var(--ring-delay, 0ms) + 260ms) forwards;
+}
+@keyframes ring-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Editor: a placed ring lands on the hold. */
+.ring-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring-pop 220ms var(--ease-out);
+}
+@keyframes ring-pop {
+  from {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.segment-thumb {
+  transition: transform 280ms var(--ease-out);
+}
+
+.heart-pop {
+  animation: heart-pop 360ms var(--ease-out);
+}
+@keyframes heart-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  55% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tick-up {
+  animation: tick-up 180ms var(--ease-out);
+}
+.tick-down {
+  animation: tick-down 180ms var(--ease-out);
+}
+@keyframes tick-up {
+  from {
+    transform: translateY(55%);
+    opacity: 0;
+  }
+}
+@keyframes tick-down {
+  from {
+    transform: translateY(-55%);
+    opacity: 0;
+  }
+}
+
+/* A logged send: the check redraws and a ring leaves the button. */
+.send-burst::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid hsl(var(--tint));
+  pointer-events: none;
+  opacity: 0;
+  animation: send-ring 700ms var(--ease-out);
+}
+.send-check {
+  animation: heart-pop 420ms var(--ease-out);
+}
+@keyframes send-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: keep the confirmation, drop the travel. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-push,
+  .nav-pop,
+  .nav-fade {
+    animation: nav-fade 150ms ease-out;
+  }
+  .ring-draw {
+    stroke-dashoffset: 0;
+    opacity: 0;
+    animation: ring-fade 200ms ease-out forwards;
+  }
+  .ring-badge {
+    animation-delay: 0ms;
+  }
+  .ring-pop,
+  .heart-pop,
+  .send-check,
+  .tick-up,
+  .tick-down {
+    animation: nav-fade 150ms ease-out;
+  }
+  .send-burst::after {
+    animation: none;
+  }
+  .segment-thumb {
+    transition: none;
+  }
+}
+@keyframes ring-fade {
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes slide-from-right {
   from {
     transform: translateX(28%);

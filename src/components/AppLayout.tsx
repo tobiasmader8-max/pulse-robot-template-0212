@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Bookmark, BookOpen, CircleUserRound, Warehouse } from "lucide-react";
+import { navDirection } from "@/lib/navDirection";
 import { cn } from "@/lib/utils";
 import Spinner from "./Spinner";
 
@@ -22,6 +23,8 @@ export function Logo({ className }: { className?: string }) {
 }
 
 export default function AppLayout() {
+  const { pathname } = useLocation();
+  const direction = navDirection(pathname);
   return (
     <div className="flex min-h-[100dvh] flex-col">
       {/* Desktop: translucent toolbar */}
@@ -52,9 +55,11 @@ export default function AppLayout() {
       </header>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 sm:pb-12 sm:pt-6">
-        <Suspense fallback={<Spinner />}>
-          <Outlet />
-        </Suspense>
+        <div key={pathname} className={`nav-${direction}`}>
+          <Suspense fallback={<Spinner />}>
+            <Outlet />
+          </Suspense>
+        </div>
       </main>
 
       {/* Phone: tab bar */}
