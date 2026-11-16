@@ -102,6 +102,11 @@
     }
   }
 
+  :root {
+    /* Top inset plus breathing room, so controls never touch the status bar area in the installed web app. */
+    --safe-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+  }
+
   html {
     color-scheme: light dark;
     -webkit-tap-highlight-color: transparent;
@@ -496,4 +501,9 @@
 input,
 textarea {
   caret-color: hsl(var(--primary));
+}
+
+/* Toasts appear below the status bar when the app is installed on the home screen. */
+[data-sonner-toaster][data-y-position="top"] {
+  top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
 }

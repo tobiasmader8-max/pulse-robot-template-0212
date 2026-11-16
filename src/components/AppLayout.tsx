@@ -54,7 +54,7 @@ export default function AppLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-[max(1rem,env(safe-area-inset-top))] sm:px-5 sm:pb-12 sm:pt-6">
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-[max(1rem,var(--safe-top))] sm:px-5 sm:pb-12 sm:pt-6">
         <div key={pathname} className={`nav-${direction}`}>
           <Suspense fallback={<Spinner />}>
             <Outlet />

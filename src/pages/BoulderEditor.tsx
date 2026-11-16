@@ -170,7 +170,7 @@ export default function BoulderEditor() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-black">
-      <header className="material grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/50 px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
+      <header className="material grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/50 px-1 pt-[calc(env(safe-area-inset-top)+0.25rem)] [box-sizing:content-box]">
         <button onClick={close} className="flex h-11 items-center justify-self-start px-3 text-[17px] text-primary active:opacity-60">
           Abbrechen
         </button>

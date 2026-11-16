@@ -514,7 +514,7 @@ export default function BoulderDetail() {
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
     >
-      <header className="flex h-12 shrink-0 items-center px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
+      <header className="flex h-12 shrink-0 items-center px-1 pt-[var(--safe-top)] [box-sizing:content-box]">
         <Link
           to={`/wall/${w.id}`}
           aria-label={`Zurück zu ${w.name}`}
