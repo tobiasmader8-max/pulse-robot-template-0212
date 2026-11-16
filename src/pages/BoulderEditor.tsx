@@ -297,8 +297,8 @@ export default function BoulderEditor() {
             title="Neue Ringe automatisch nummerieren"
             onClick={() => setNumbering((v) => !v)}
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:opacity-60",
-              numbering ? "bg-primary text-primary-foreground" : "bg-secondary text-primary",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+              numbering ? "glass-prominent" : "glass text-primary",
             )}
           >
             <Hash className="h-[18px] w-[18px]" strokeWidth={2.4} />
@@ -309,7 +309,7 @@ export default function BoulderEditor() {
             title="Rückgängig"
             disabled={history.length === 0}
             onClick={undo}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary active:opacity-60 disabled:opacity-35"
+            className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary"
           >
             <Undo2 className="h-[18px] w-[18px]" strokeWidth={2.4} />
           </button>

@@ -116,6 +116,7 @@ export interface Api {
   listGyms(): Promise<Gym[]>;
   getGym(id: string): Promise<Gym>;
   createGym(input: { name: string; location: string }): Promise<Gym>;
+  updateGym(id: string, input: { name: string; location: string }): Promise<Gym>;
   deleteGym(id: string): Promise<void>;
 
   listWalls(gymId: string): Promise<Wall[]>;
@@ -128,6 +129,7 @@ export interface Api {
     width: number;
     height: number;
   }): Promise<Wall>;
+  renameWall(id: string, name: string): Promise<Wall>;
   deleteWall(id: string): Promise<void>;
 
   listBoulders(wallId: string): Promise<Boulder[]>;

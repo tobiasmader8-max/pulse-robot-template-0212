@@ -27,7 +27,8 @@ const STYLE_OPTIONS: { value: AscentStyle; label: string }[] = [
 
 const ROW = "flex items-center justify-between";
 const ROW_LABEL = "shrink-0 pl-4 text-[17px]";
-const ICON_BUTTON = "flex h-11 w-11 items-center justify-center rounded-full text-primary active:opacity-50";
+const ICON_BUTTON = "flex h-10 w-10 items-center justify-center text-primary transition-opacity active:opacity-50";
+const BAR_BUTTON = "glass flex h-12 w-12 items-center justify-center rounded-full";
 
 /** Attempts counted in this session, kept while swiping between boulders. */
 const attemptCounts = new Map<string, number>();
@@ -349,9 +350,13 @@ export default function BoulderDetail() {
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      <header className="flex h-11 shrink-0 items-center px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
-        <Link to={`/wall/${w.id}`} aria-label={`Zurück zu ${w.name}`} className={ICON_BUTTON}>
-          <ChevronLeft className="h-7 w-7" strokeWidth={2.4} />
+      <header className="flex h-12 shrink-0 items-center px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
+        <Link
+          to={`/wall/${w.id}`}
+          aria-label={`Zurück zu ${w.name}`}
+          className="glass ml-2 mr-2 flex h-10 w-10 items-center justify-center rounded-full text-foreground"
+        >
+          <ChevronLeft className="-ml-0.5 h-6 w-6" strokeWidth={2.4} />
         </Link>
         {index >= 0 && ids.length > 1 && (
           <div className="flex items-center text-muted-foreground">
@@ -366,7 +371,7 @@ export default function BoulderDetail() {
             </button>
           </div>
         )}
-        <div className="ml-auto flex items-center">
+        <div className="glass ml-auto mr-3 flex items-center rounded-full px-1 active:!scale-100">
           <button onClick={() => setSheet("save")} aria-label="In Playlist sichern" className={ICON_BUTTON}>
             <Bookmark className="h-[22px] w-[22px]" />
           </button>
@@ -422,16 +427,20 @@ export default function BoulderDetail() {
             onClick={toggleLike}
             aria-pressed={b.liked}
             aria-label={b.liked ? "Gefällt mir entfernen" : "Gefällt mir"}
-            className="flex h-12 w-12 flex-col items-center justify-center active:opacity-50"
+            className={cn(BAR_BUTTON, "relative")}
           >
-            <Heart className="h-7 w-7" fill={b.liked ? "#FF3B30" : "none"} stroke={b.liked ? "#FF3B30" : "currentColor"} strokeWidth={1.8} />
-            <span className="tabular text-[11px] leading-none text-muted-foreground">{b.like_count}</span>
+            <Heart className="h-6 w-6" fill={b.liked ? "#FF3B30" : "none"} stroke={b.liked ? "#FF3B30" : "currentColor"} strokeWidth={2} />
+            {b.like_count > 0 && (
+              <span className="tabular absolute -right-1 -top-1 z-10 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[11px] font-bold text-white">
+                {b.like_count}
+              </span>
+            )}
           </button>
           <button
             onClick={() => count(-1)}
             disabled={attempts === 0}
             aria-label="Versuch abziehen"
-            className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-current active:opacity-50 disabled:opacity-30"
+            className={BAR_BUTTON}
           >
             <Minus className="h-6 w-6" strokeWidth={2.4} />
           </button>
@@ -439,8 +448,8 @@ export default function BoulderDetail() {
             onClick={() => setSheet("log")}
             aria-label="Begehung loggen"
             className={cn(
-              "flex h-[68px] w-[68px] items-center justify-center rounded-full text-white shadow-[0_6px_18px_rgba(0,0,0,0.2)] transition-transform active:scale-95",
-              sent ? "bg-[#34C759]" : "bg-primary",
+              "glass-prominent flex h-[68px] w-[68px] items-center justify-center rounded-full",
+              sent && "[--tint:135_59%_45%]",
             )}
           >
             <Check className="h-9 w-9" strokeWidth={3} />
@@ -448,12 +457,12 @@ export default function BoulderDetail() {
           <button
             onClick={() => count(1)}
             aria-label="Versuch zählen"
-            className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-current active:opacity-50"
+            className={BAR_BUTTON}
           >
             <Plus className="h-6 w-6" strokeWidth={2.4} />
           </button>
-          <button onClick={() => setSheet("details")} aria-label="Details und Begehungen" className="flex h-12 w-12 items-center justify-center active:opacity-50">
-            <Info className="h-7 w-7" strokeWidth={1.8} />
+          <button onClick={() => setSheet("details")} aria-label="Details und Begehungen" className={BAR_BUTTON}>
+            <Info className="h-6 w-6" strokeWidth={2} />
           </button>
         </div>
       </footer>

@@ -175,6 +175,15 @@ async function gyms(req: Request, user: User, id?: string, sub?: string) {
   uuid(id, "Halle");
   if (sub === "walls" && req.method === "GET") return json(await selectWalls(null, id));
   if (!sub && req.method === "GET") return json(one(await selectGyms(id), "Halle"));
+  if (!sub && req.method === "PUT") {
+    if (!user.is_admin) throw new HttpError(403, "Hallen können nur Admins bearbeiten.");
+    const data = await body(req);
+    const rows = await sql()`
+      UPDATE gyms SET name = ${text(data.name, "Name der Halle", 80)}, location = ${text(data.location ?? "", "Ort", 80, 0)}
+      WHERE id = ${id} RETURNING id`;
+    one(rows, "Halle");
+    return json(one(await selectGyms(id), "Halle"));
+  }
   if (!sub && req.method === "DELETE") {
     if (!user.is_admin) throw new HttpError(403, "Hallen können nur Admins löschen.");
     const keys = await sql()<WallRow>`SELECT image_key FROM walls WHERE gym_id = ${id}`;
@@ -206,6 +215,12 @@ async function walls(req: Request, user: User, id?: string, sub?: string) {
     uuid(id, "Wand");
     if (sub === "boulders" && req.method === "GET") return json(await selectBoulders(user.id, { wallId: id }));
     if (!sub && req.method === "GET") return json(one(await selectWalls(id, null), "Wand"));
+    if (!sub && req.method === "PUT") {
+      if (!user.is_admin) throw new HttpError(403, "Wände können nur Admins bearbeiten.");
+      const name = text((await body(req)).name, "Name der Wand", 80);
+      one(await sql()`UPDATE walls SET name = ${name} WHERE id = ${id} RETURNING id`, "Wand");
+      return json(one(await selectWalls(id, null), "Wand"));
+    }
     if (!sub && req.method === "DELETE") {
       const rows = await sql()<WallRow>`
         DELETE FROM walls WHERE id = ${id} AND (created_by = ${user.id} OR ${user.is_admin}::boolean)

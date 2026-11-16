@@ -257,7 +257,7 @@ export default function WallCanvas({
               alt="Foto der Boulderwand"
               draggable={false}
               decoding="async"
-              fetchPriority="high"
+              {...{ fetchpriority: "high" }}
               className="block h-full w-full select-none"
             />
             <svg
@@ -278,7 +278,7 @@ export default function WallCanvas({
         )}
       </div>
 
-      <div className="material absolute bottom-2.5 right-2.5 flex items-center overflow-hidden rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.18)]">
+      <div className="glass absolute bottom-3 right-3 flex items-center overflow-hidden rounded-full active:!scale-100">
         <button
           type="button"
           aria-label="Herauszoomen"

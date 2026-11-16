@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronsUpDown, Heart, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Heart, Pencil, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { GRADES, errorMessage, gradeIndex } from "@/lib/holds";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Switch } from "@/components/ui/switch";
 import { NavRow } from "@/components/AppLayout";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
 import Spinner from "@/components/Spinner";
 
@@ -172,6 +173,7 @@ export default function WallDetail() {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>(() => loadFilter(wallId));
 
   useEffect(() => {
@@ -235,6 +237,11 @@ export default function WallDetail() {
   return (
     <>
       <NavRow to={`/gym/${w.gym_id}`} label={w.gym_name}>
+        {user?.is_admin && (
+          <Button variant="outline" size="icon" aria-label="Wand bearbeiten" onClick={() => setEditOpen(true)}>
+            <Pencil />
+          </Button>
+        )}
         {(w.created_by === user?.id || user?.is_admin) && (
           <ConfirmDelete
             title="Wand löschen?"
@@ -257,7 +264,7 @@ export default function WallDetail() {
       <h1 className="title-large mt-1 break-words">{w.name}</h1>
 
       <div className="mt-4 flex gap-2">
-        <label className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-[10px] bg-secondary px-2.5">
+        <label className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-secondary px-3.5">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             type="search"
@@ -273,13 +280,13 @@ export default function WallDetail() {
           onClick={() => setFilterOpen(true)}
           aria-label={filters ? `Filter, ${filters} aktiv` : "Filter"}
           className={cn(
-            "relative flex h-10 w-11 shrink-0 items-center justify-center rounded-[10px] active:opacity-60",
-            filters ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
+            "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+            filters ? "glass-prominent" : "glass text-foreground",
           )}
         >
           <SlidersHorizontal className="h-5 w-5" />
           {filters > 0 && (
-            <span className="tabular absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[11px] font-bold text-white ring-2 ring-background">
+            <span className="tabular absolute -right-1.5 -top-1.5 z-10 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#FF3B30] px-1 text-[11px] font-bold text-white ring-2 ring-background">
               {filters}
             </span>
           )}
@@ -327,11 +334,27 @@ export default function WallDetail() {
       {total > 0 && (
         <Link
           to={`/wall/${w.id}/new`}
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+66px)] right-4 z-20 flex h-12 items-center gap-1.5 rounded-full bg-primary px-5 text-[17px] font-semibold text-primary-foreground shadow-[0_6px_20px_rgba(0,0,0,0.25)] active:opacity-70 sm:hidden"
+          className="glass-prominent fixed bottom-[calc(env(safe-area-inset-bottom)+66px)] right-4 z-20 flex h-[52px] items-center gap-1.5 rounded-full px-5 text-[17px] font-semibold sm:hidden"
         >
           <Plus className="h-5 w-5" strokeWidth={2.6} />
           Boulder
         </Link>
+      )}
+
+      {user?.is_admin && (
+        <EditSheet
+          title="Wand bearbeiten"
+          description="Name der Wand ändern. Foto und Boulder bleiben unverändert."
+          fields={[{ key: "name", label: "Name der Wand", placeholder: "Name", required: true }]}
+          values={{ name: w.name }}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onSave={async (v) => {
+            const updated = await api.renameWall(w.id, v.name);
+            queryClient.setQueryData(["wall", w.id], updated);
+            await queryClient.invalidateQueries();
+          }}
+        />
       )}
 
       <FilterSheet open={filterOpen} onOpenChange={setFilterOpen} filter={filter} onChange={setFilter} matches={list.length} />

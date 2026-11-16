@@ -60,6 +60,7 @@ export const api: Api = {
   listGyms: () => request<Gym[]>("/api/gyms"),
   getGym: (id) => request<Gym>(`/api/gyms/${id}`),
   createGym: (input) => request<Gym>("/api/gyms", send("POST", input)),
+  updateGym: (id, input) => request<Gym>(`/api/gyms/${id}`, send("PUT", input)),
   async deleteGym(id) {
     await request(`/api/gyms/${id}`, send("DELETE"));
   },
@@ -70,6 +71,7 @@ export const api: Api = {
     const [imageData, thumbData] = await Promise.all([base64(image), base64(thumb)]);
     return request<Wall>("/api/walls", send("POST", { ...fields, image: imageData, thumb: thumbData }));
   },
+  renameWall: (id, name) => request<Wall>(`/api/walls/${id}`, send("PUT", { name })),
   async deleteWall(id) {
     await request(`/api/walls/${id}`, send("DELETE"));
   },

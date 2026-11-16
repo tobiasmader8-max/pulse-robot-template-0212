@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, ChevronRight, Plus } from "lucide-react";
+import { Camera, ChevronRight, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/holds";
@@ -9,7 +9,9 @@ import { prepareImage } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/hooks/useAuth";
 import { NavRow } from "@/components/AppLayout";
+import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
 import Spinner from "@/components/Spinner";
 
@@ -106,7 +108,9 @@ function UploadDialog({ gymId, open, onOpenChange }: { gymId: string; open: bool
 
 export default function Gym() {
   const { gymId = "" } = useParams();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const gym = useQuery({ queryKey: ["gym", gymId], queryFn: () => api.getGym(gymId) });
   const walls = useQuery({ queryKey: ["walls", gymId], queryFn: () => api.listWalls(gymId) });
   const queryClient = useQueryClient();
@@ -132,6 +136,11 @@ export default function Gym() {
   return (
     <>
       <NavRow to="/" label="Hallen">
+        {user?.is_admin && (
+          <Button variant="outline" size="icon" aria-label="Halle bearbeiten" onClick={() => setEditOpen(true)}>
+            <Pencil />
+          </Button>
+        )}
         <Button size="sm" onClick={() => setOpen(true)}>
           <Plus strokeWidth={2.6} />
           Neue Wand
@@ -190,6 +199,24 @@ export default function Gym() {
       )}
 
       <UploadDialog gymId={gymId} open={open} onOpenChange={setOpen} />
+      {user?.is_admin && (
+        <EditSheet
+          title="Halle bearbeiten"
+          description="Name und Ort ändern. Wände und Boulder bleiben unverändert."
+          fields={[
+            { key: "name", label: "Name der Halle", placeholder: "Name", required: true },
+            { key: "location", label: "Ort", placeholder: "Ort (optional)" },
+          ]}
+          values={{ name: gym.data.name, location: gym.data.location }}
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          onSave={async (v) => {
+            const updated = await api.updateGym(gymId, { name: v.name, location: v.location });
+            queryClient.setQueryData(["gym", gymId], updated);
+            await queryClient.invalidateQueries();
+          }}
+        />
+      )}
     </>
   );
 }
