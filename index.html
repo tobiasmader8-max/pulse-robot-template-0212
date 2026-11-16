@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#101215" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Spraylog" />
@@ -12,10 +12,19 @@
     <meta name="description" content="Wandfoto hochladen, Boulder mit Ringen markieren, Begehungen loggen und mit anderen teilen." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
   </head>
 
   <body>
     <div id="root"></div>
+    <div class="rotate-notice" role="alert">
+      <svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="7" y="2" width="10" height="20" rx="2.5" />
+        <path d="M11 18h2" />
+      </svg>
+      <strong style="font-size: 20px">Bitte hochkant halten</strong>
+      <span style="font-size: 15px; opacity: 0.7">Spraylog ist für das Hochformat gemacht.</span>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

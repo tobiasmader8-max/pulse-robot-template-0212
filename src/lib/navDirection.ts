@@ -1,10 +1,11 @@
 export type NavDirection = "push" | "pop" | "fade" | "none";
 
-/** How deep a page sits in the hierarchy: tabs → gym → wall → boulder. */
+/** How deep a page sits in the hierarchy: tabs and wall → lists → boulder → editors. */
 function depth(path: string) {
   if (path.startsWith("/boulder/")) return path.endsWith("/edit") ? 4 : 3;
-  if (path.startsWith("/wall/")) return path.endsWith("/new") ? 4 : 2;
-  if (/^\/(gym|playlist|admin)/.test(path)) return 1;
+  // The wall is the home screen, so it sits on the same level as the tabs.
+  if (path.startsWith("/wall/")) return /\/(new|shapes)$/.test(path) ? 4 : 0;
+  if (/^\/(playlist|admin)/.test(path)) return 1;
   return 0;
 }
 

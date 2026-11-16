@@ -50,9 +50,9 @@
 
   @media (prefers-color-scheme: dark) {
     :root {
-      --background: 0 0% 0%;
+      --background: 216 14% 7%;
       --foreground: 0 0% 100%;
-      --card: 240 3% 11%;
+      --card: 216 9% 12%;
       --card-foreground: 0 0% 100%;
       --popover: 240 3% 11%;
       --popover-foreground: 0 0% 100%;
@@ -74,7 +74,7 @@
       --tag-top: 135 64% 50%;
       --tag-top-text: 135 64% 58%;
       --segment: 240 2% 39%;
-      --sheet: 240 3% 11%;
+      --sheet: 216 10% 12%;
       --glass-fill: 0 0% 100% / 0.13;
       --glass-edge: 0 0% 100% / 0.28;
       --glass-shadow: 0 0% 0% / 0.45;
@@ -371,6 +371,12 @@
   }
 }
 
+/* The photo dims around the line once it has drawn. */
+.dim-fade {
+  opacity: 0;
+  animation: ring-fade 420ms ease-out 120ms forwards;
+}
+
 /* Editor: a placed ring lands on the hold. */
 .ring-pop {
   transform-box: fill-box;
@@ -506,4 +512,35 @@ textarea {
 /* Toasts appear below the status bar when the app is installed on the home screen. */
 [data-sonner-toaster][data-y-position="top"] {
   top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
+}
+
+/* Full-screen views (boulder, editors): the page itself must not scroll or bounce. */
+html.lock-scroll,
+html.lock-scroll body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* The app is laid out for portrait; phones held sideways are asked to turn back. */
+.rotate-notice {
+  display: none;
+}
+@media (orientation: landscape) and (pointer: coarse) and (max-height: 520px) {
+  .rotate-notice {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1.5rem;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    text-align: center;
+  }
 }

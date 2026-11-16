@@ -1,4 +1,4 @@
-import type { AscentStyle, HoldType } from "./types";
+import type { AscentStyle, BoulderKind, HoldType } from "./types";
 
 export const HOLD_TYPES: { type: HoldType; label: string; color: string; text: string }[] = [
   { type: "start", label: "Start", color: "#34C759", text: "#04130a" },
@@ -19,7 +19,15 @@ export const GRADES = [
   "8A", "8A+", "8B", "8B+", "8C",
 ];
 
-export const gradeIndex = (grade: string) => GRADES.indexOf(grade);
+/** Position on the grade scale; projects without a grade sort below everything. */
+export const gradeIndex = (grade: string | null) => (grade ? GRADES.indexOf(grade) : -1);
+
+export const KINDS: { value: BoulderKind; label: string }[] = [
+  { value: "max", label: "Max" },
+  { value: "tokt", label: "TOKT" },
+  { value: "endurance", label: "Ausdauer" },
+];
+export const KIND_LABEL = Object.fromEntries(KINDS.map((k) => [k.value, k.label])) as Record<BoulderKind, string>;
 
 export const STYLE_LABEL: Record<AscentStyle, string> = {
   flash: "Flash",

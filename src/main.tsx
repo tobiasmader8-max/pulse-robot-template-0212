@@ -10,4 +10,7 @@ for (const type of ["gesturestart", "gesturechange"]) {
 
 trackKeyboard();
 
+// Keeps the installed app upright where the platform allows it; elsewhere a notice asks to turn the phone back.
+(screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("portrait").catch(() => undefined);
+
 createRoot(document.getElementById("root")!).render(<App />);

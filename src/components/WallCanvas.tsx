@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { HOLD_META } from "@/lib/holds";
 import { useRingShapes } from "@/lib/prefs";
-import type { Hold } from "@/lib/types";
+import type { Hold, HoldShape } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface Point {
@@ -17,6 +17,12 @@ interface Props {
   width: number;
   height: number;
   holds: Hold[];
+  /** Every hold outline of the wall, shown faintly so they can be picked (editors). */
+  outlines?: HoldShape[];
+  /** Outlines to emphasise among `outlines`, e.g. the one about to be removed. */
+  activeOutlines?: ReadonlySet<string>;
+  /** Darken the photo outside the boulder's holds so the line stands out. */
+  dim?: boolean;
   /** Fill the parent's height (editor) instead of sizing to the image. */
   fill?: boolean;
   editable?: boolean;
@@ -64,6 +70,51 @@ const HoldRing = memo(function HoldRing({
   const draw = motion !== "draw" ? {} : dashed ? { className: "ring-badge" } : { pathLength: 1, className: "ring-draw" };
   const dash = dashed ? { strokeDasharray: `${sw * 2.4} ${sw * 2}` } : {};
   const outer = r + sw * 2.6;
+
+  if (hold.pts) {
+    const pts = hold.pts.map(([x, y]) => [x * imgW, y * imgH]);
+    const points = pts.map((p) => p.join(",")).join(" ");
+    /** The same outline, grown around the hold's centre. */
+    const grown = (by: number) =>
+      pts.map(([x, y]) => `${cx + (x - cx) * by + Math.sign(x - cx) * sw},${cy + (y - cy) * by + Math.sign(y - cy) * sw}`).join(" ");
+    const right = Math.max(...pts.map((p) => p[0]));
+    const left = Math.min(...pts.map((p) => p[0]));
+    const top = Math.min(...pts.map((p) => p[1]));
+    const mark = Math.max(imgW * 0.013, Math.min(r * 0.5, imgW * 0.02));
+    return (
+      <g
+        data-hold={hold.id}
+        className={motion === "pop" ? "ring-pop" : undefined}
+        style={motion === "draw" ? ({ "--ring-delay": `${delay}ms` } as React.CSSProperties) : undefined}
+      >
+        <polygon points={points} fill={meta.color} fillOpacity={selected ? 0.3 : 0.1} stroke="#000" strokeOpacity={0.6} strokeWidth={sw * 2.3} strokeLinejoin="round" {...draw} />
+        <polygon points={points} fill="none" stroke={meta.color} strokeWidth={sw * 1.2} strokeLinejoin="round" {...dash} {...draw} />
+        {shapes && hold.type === "start" && (
+          <polygon points={grown(1.22)} fill="none" stroke={meta.color} strokeWidth={sw} strokeLinejoin="round" {...draw} />
+        )}
+        {selected && (
+          <polygon points={grown(1.3)} fill="none" stroke="#fff" strokeWidth={sw * 0.6} strokeDasharray={`${sw * 2} ${sw * 1.6}`} strokeLinejoin="round" />
+        )}
+        {shapes && hold.type === "top" && (
+          <g className={motion === "draw" ? "ring-badge" : undefined}>
+            <circle cx={left} cy={top} r={mark} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
+            <text x={left} y={top} fill={meta.text} fontSize={mark * 1.3} fontWeight={800} textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: "none", userSelect: "none" }}>
+              T
+            </text>
+          </g>
+        )}
+        {hold.n != null && (
+          <g className={motion === "draw" ? "ring-badge" : undefined}>
+            <circle cx={right} cy={top} r={mark} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
+            <text x={right} y={top} fill={meta.text} fontSize={mark * (hold.n > 9 ? 1.1 : 1.35)} fontWeight={700} textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: "none", userSelect: "none" }}>
+              {hold.n}
+            </text>
+          </g>
+        )}
+      </g>
+    );
+  }
+
   return (
     <g
       data-hold={hold.id}
@@ -146,6 +197,9 @@ export default function WallCanvas({
   width,
   height,
   holds,
+  outlines,
+  activeOutlines,
+  dim,
   fill,
   editable,
   selectedId,
@@ -156,6 +210,7 @@ export default function WallCanvas({
   className,
 }: Props) {
   const shapes = useRingShapes();
+  const maskId = `dim${useId().replace(/[^a-z0-9]/gi, "")}`;
   const wrapRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -223,7 +278,9 @@ export default function WallCanvas({
       }
       // Keep the page still while the selected ring is being dragged.
       const id = (e.target as Element).closest("[data-hold]")?.getAttribute("data-hold");
-      if (editable && id && id === selectedId) e.preventDefault();
+      if (editable && id && id === selectedId && !(e.target as Element).closest("[data-hold]")?.querySelector("polygon")) {
+        e.preventDefault();
+      }
     };
     const onTouchMove = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return;
@@ -267,7 +324,8 @@ export default function WallCanvas({
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (!editable || !e.isPrimary || e.button !== 0) return;
     const id = (e.target as Element).closest("[data-hold]")?.getAttribute("data-hold") ?? null;
-    const drag = id != null && id === selectedId;
+    // Outlined holds are fixed to the photo; only rings can be dragged.
+    const drag = id != null && id === selectedId && !holds.find((h) => h.id === id)?.pts;
     gesture.current = { x: e.clientX, y: e.clientY, id, drag, moved: false };
     if (drag) e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -303,7 +361,7 @@ export default function WallCanvas({
     <div
       ref={wrapRef}
       data-zoomed={zoom > 1.01}
-      className={cn("relative w-full overflow-hidden bg-black", fill && "h-full", className)}
+      className={cn("relative w-full overflow-hidden bg-[#101215]", fill && "h-full", className)}
     >
       <div ref={scrollerRef} className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
         {box.w > 0 && (
@@ -330,6 +388,39 @@ export default function WallCanvas({
               onPointerUp={onPointerUp}
               onPointerCancel={() => (gesture.current = null)}
             >
+              {dim && holds.length > 0 && (
+                <>
+                  <defs>
+                    <mask id={maskId}>
+                      <rect width={width} height={height} fill="#fff" />
+                      {holds.map((h) =>
+                        h.pts ? (
+                          <polygon key={h.id} points={h.pts.map(([x, y]) => `${x * width},${y * height}`).join(" ")} fill="#000" />
+                        ) : (
+                          <circle key={h.id} cx={h.x * width} cy={h.y * height} r={h.r * width} fill="#000" />
+                        ),
+                      )}
+                    </mask>
+                  </defs>
+                  <rect className="dim-fade" width={width} height={height} fill="#06080b" fillOpacity={0.55} mask={`url(#${maskId})`} style={{ pointerEvents: "none" }} />
+                </>
+              )}
+              {outlines?.map((o) => {
+                const active = activeOutlines?.has(o.id);
+                return (
+                  <polygon
+                    key={o.id}
+                    points={o.pts.map(([x, y]) => `${x * width},${y * height}`).join(" ")}
+                    fill={active ? "#fff" : "transparent"}
+                    fillOpacity={active ? 0.25 : 0}
+                    stroke="#fff"
+                    strokeOpacity={active ? 1 : 0.7}
+                    strokeWidth={width * (active ? 0.003 : 0.0018)}
+                    strokeLinejoin="round"
+                    style={{ pointerEvents: "none" }}
+                  />
+                );
+              })}
               {holds.map((h) => (
                 <HoldRing
                   key={h.id}

@@ -4,14 +4,18 @@ import { forgetSessions, hashPassword, requireUser, type User } from "../lib/aut
 import { HttpError, body, handler, json, sql, text, uuid } from "../lib/http";
 import { photos } from "../lib/photos";
 
-const GRADES = new Set([
+const GRADE_LIST = [
   "3", "4", "4+", "5", "5+", "6A", "6A+", "6B", "6B+", "6C", "6C+",
   "7A", "7A+", "7B", "7B+", "7C", "7C+", "8A", "8A+", "8B", "8B+", "8C",
-]);
+];
+const GRADES = new Set(GRADE_LIST);
 const HOLD_TYPES = new Set(["start", "hold", "foot", "top"]);
 const STYLES = new Set(["flash", "top", "project"]);
+const KINDS = new Set(["max", "tokt", "endurance"]);
 const MAX_IMAGE = 4 * 1024 * 1024;
 const MAX_THUMB = 400 * 1024;
+/** Grade suggestions needed before the displayed grade follows the community. */
+const MIN_GRADE_VOTES = 3;
 
 // ------------------------------------------------------------------ queries
 
@@ -31,26 +35,44 @@ const withUrls = <T extends { image_key: string }>({ image_key, ...wall }: T) =>
   thumb_url: `/img/${image_key}/thumb`,
 });
 
-const selectGyms = (id: string | null) => sql()<Owned>`
+/** Site admins manage everything; gym admins manage their own gym. */
+async function canManageGym(user: User, gymId: string) {
+  if (user.is_admin) return true;
+  const rows = await sql()`SELECT 1 FROM gym_admins WHERE gym_id = ${gymId} AND user_id = ${user.id}`;
+  return rows.length > 0;
+}
+
+async function requireGymManager(user: User, gymId: string, what: string) {
+  if (!(await canManageGym(user, gymId))) throw new HttpError(403, `${what} dürfen nur Admins dieser Halle.`);
+}
+
+const selectGyms = (user: User, id: string | null) => sql()<Owned>`
   SELECT g.id, g.name, g.location, g.created_by, g.created_at,
          coalesce(u.username, ${GONE}) AS creator_name,
          (SELECT count(*)::int FROM walls w WHERE w.gym_id = g.id) AS wall_count,
-         (SELECT count(*)::int FROM boulders b JOIN walls w ON w.id = b.wall_id WHERE w.gym_id = g.id) AS boulder_count
+         (SELECT count(*)::int FROM boulders b JOIN walls w ON w.id = b.wall_id WHERE w.gym_id = g.id) AS boulder_count,
+         (${user.is_admin}::boolean OR EXISTS
+            (SELECT 1 FROM gym_admins ga WHERE ga.gym_id = g.id AND ga.user_id = ${user.id}::uuid)) AS can_manage
   FROM gyms g LEFT JOIN users u ON u.id = g.created_by
   WHERE ${id}::uuid IS NULL OR g.id = ${id}::uuid
   ORDER BY g.name ASC`;
 
-const selectWalls = async (id: string | null, gymId: string | null) =>
+/** `shapes` adds the wall's hold outlines, which are large and only needed for editing. */
+const selectWalls = async (user: User, id: string | null, gymId: string | null, shapes = false) =>
   (
     await sql()<WallRow>`
       SELECT w.id, w.gym_id, w.name, w.image_key, w.width, w.height, w.created_by, w.created_at,
-             g.name AS gym_name,
+             g.name AS gym_name, g.location AS gym_location,
              coalesce(u.username, ${GONE}) AS creator_name,
-             (SELECT count(*)::int FROM boulders b WHERE b.wall_id = w.id) AS boulder_count
+             (SELECT count(*)::int FROM boulders b WHERE b.wall_id = w.id) AS boulder_count,
+             jsonb_array_length(w.hold_shapes) AS shape_count,
+             CASE WHEN ${shapes}::boolean THEN w.hold_shapes END AS hold_shapes,
+             (${user.is_admin}::boolean OR EXISTS
+                (SELECT 1 FROM gym_admins ga WHERE ga.gym_id = w.gym_id AND ga.user_id = ${user.id}::uuid)) AS can_manage
       FROM walls w JOIN gyms g ON g.id = w.gym_id LEFT JOIN users u ON u.id = w.created_by
       WHERE (${id}::uuid IS NULL OR w.id = ${id}::uuid)
         AND (${gymId}::uuid IS NULL OR w.gym_id = ${gymId}::uuid)
-      ORDER BY w.created_at DESC`
+      ORDER BY w.created_at ASC`
   ).map(withUrls);
 
 interface BoulderFilter {
@@ -60,18 +82,41 @@ interface BoulderFilter {
   playlistId?: string;
 }
 
-const selectBoulders = (me: string, f: BoulderFilter = {}) => {
+interface BoulderRow extends Owned {
+  wall_id: string;
+  grade: string | null;
+  grade_votes: string[];
+}
+
+/** The grade most loggers agree on, once enough of them have suggested one. */
+function communityGrade(votes: string[]) {
+  const ranks = votes.map((g) => GRADE_LIST.indexOf(g)).filter((i) => i >= 0).sort((a, b) => a - b);
+  if (ranks.length < MIN_GRADE_VOTES) return null;
+  return GRADE_LIST[ranks[Math.floor((ranks.length - 1) / 2)]];
+}
+
+const selectBoulders = async (user: User, f: BoulderFilter = {}) => {
   const id = f.id ?? null;
   const wallId = f.wallId ?? null;
   const likedBy = f.likedBy ?? null;
   const playlistId = f.playlistId ?? null;
-  return sql()<Owned>`
-    SELECT b.id, b.wall_id, b.name, b.grade, b.description, b.holds, b.created_by, b.created_at,
+  const rows = await sql()<BoulderRow>`
+    SELECT b.id, b.wall_id, b.name, b.grade, b.kind, b.match_allowed, b.description, b.holds,
+           b.created_by, b.created_at,
            coalesce(u.username, ${GONE}) AS creator_name,
-           w.name AS wall_name, g.name AS gym_name,
-           (SELECT count(*)::int FROM ascents a WHERE a.boulder_id = b.id) AS ascent_count,
+           w.name AS wall_name, w.gym_id, g.name AS gym_name,
+           (SELECT count(*)::int FROM ascents a WHERE a.boulder_id = b.id AND a.style <> 'project') AS ascent_count,
            (SELECT count(*)::int FROM likes l WHERE l.boulder_id = b.id) AS like_count,
-           EXISTS (SELECT 1 FROM likes l WHERE l.boulder_id = b.id AND l.user_id = ${me}::uuid) AS liked
+           EXISTS (SELECT 1 FROM likes l WHERE l.boulder_id = b.id AND l.user_id = ${user.id}::uuid) AS liked,
+           (SELECT round(avg(a.rating), 1)::float FROM ascents a WHERE a.boulder_id = b.id AND a.rating IS NOT NULL) AS rating_avg,
+           (SELECT count(*)::int FROM ascents a WHERE a.boulder_id = b.id AND a.rating IS NOT NULL) AS rating_count,
+           (SELECT coalesce(json_agg(v.suggested_grade), '[]'::json)
+              FROM (SELECT DISTINCT ON (a.user_id) a.suggested_grade
+                    FROM ascents a
+                    WHERE a.boulder_id = b.id AND a.suggested_grade IS NOT NULL
+                    ORDER BY a.user_id, a.created_at DESC) v) AS grade_votes,
+           (${user.is_admin}::boolean OR EXISTS
+              (SELECT 1 FROM gym_admins ga WHERE ga.gym_id = w.gym_id AND ga.user_id = ${user.id}::uuid)) AS can_moderate
     FROM boulders b
     JOIN walls w ON w.id = b.wall_id
     JOIN gyms g ON g.id = w.gym_id
@@ -83,10 +128,21 @@ const selectBoulders = (me: string, f: BoulderFilter = {}) => {
       AND (${playlistId}::uuid IS NULL OR EXISTS
             (SELECT 1 FROM playlist_items p WHERE p.boulder_id = b.id AND p.playlist_id = ${playlistId}::uuid))
     ORDER BY b.created_at DESC`;
+  return rows.map(({ grade_votes, ...b }) => {
+    const voted = communityGrade(grade_votes);
+    return {
+      ...b,
+      // `grade` is what the app shows; `set_grade` is what the setter chose.
+      set_grade: b.grade,
+      grade: voted ?? b.grade,
+      grade_vote_count: grade_votes.length,
+      grade_by_community: voted !== null && voted !== b.grade,
+    };
+  });
 };
 
 const selectAscents = (boulderId: string | null, userId: string | null) => sql()`
-  SELECT a.id, a.boulder_id, a.user_id, a.style, a.attempts, a.notes, a.created_at,
+  SELECT a.id, a.boulder_id, a.user_id, a.style, a.attempts, a.notes, a.rating, a.suggested_grade, a.created_at,
          to_char(a.climbed_at, 'YYYY-MM-DD') AS climbed_at,
          u.username AS user_name,
          json_build_object('id', b.id, 'name', b.name, 'grade', b.grade, 'wall_id', b.wall_id) AS boulder
@@ -117,25 +173,55 @@ const removePhotos = (keys: string[]) =>
 // --------------------------------------------------------------- validation
 
 const unit = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1;
+const round4 = (v: number) => Math.round(v * 10000) / 10000;
+
+/** A polygon as [[x, y], ...] with coordinates from 0 to 1. */
+function parsePoints(value: unknown) {
+  const ok =
+    Array.isArray(value) && value.length >= 3 && value.length <= 120 &&
+    value.every((p) => Array.isArray(p) && p.length === 2 && unit(p[0]) && unit(p[1]));
+  if (!ok) throw new HttpError(400, "Ungültiger Griff-Umriss.");
+  return (value as number[][]).map(([x, y]) => [round4(x), round4(y)]);
+}
+
+function parseShapes(value: unknown) {
+  if (!Array.isArray(value) || value.length > 800) throw new HttpError(400, "Zu viele Griff-Umrisse (maximal 800).");
+  return value.map((shape) => {
+    if (!shape || typeof shape !== "object" || typeof shape.id !== "string" || shape.id.length > 40) {
+      throw new HttpError(400, "Ungültiger Griff-Umriss.");
+    }
+    return { id: shape.id, pts: parsePoints(shape.pts) };
+  });
+}
 
 function parseHolds(value: unknown) {
   if (!Array.isArray(value) || value.length === 0) throw new HttpError(400, "Markiere mindestens einen Griff.");
-  if (value.length > 300) throw new HttpError(400, "Zu viele Ringe (maximal 300).");
+  if (value.length > 300) throw new HttpError(400, "Zu viele Griffe (maximal 300).");
   return value.map((h) => {
     const ok =
       h && typeof h === "object" && typeof h.id === "string" && h.id.length <= 40 &&
       unit(h.x) && unit(h.y) && typeof h.r === "number" && h.r > 0 && h.r <= 0.5 && HOLD_TYPES.has(h.type) &&
       (h.n === undefined || (Number.isInteger(h.n) && h.n > 0 && h.n < 1000));
     if (!ok) throw new HttpError(400, "Ungültige Griffdaten.");
-    return { id: h.id, x: h.x, y: h.y, r: h.r, type: h.type, ...(h.n === undefined ? {} : { n: h.n }) };
+    return {
+      id: h.id, x: h.x, y: h.y, r: h.r, type: h.type,
+      ...(h.n === undefined ? {} : { n: h.n }),
+      ...(h.pts === undefined ? {} : { pts: parsePoints(h.pts) }),
+    };
   });
 }
 
 function parseBoulder(data: Record<string, unknown>) {
-  if (typeof data.grade !== "string" || !GRADES.has(data.grade)) throw new HttpError(400, "Ungültiger Grad.");
+  // No grade means the boulder is an open project.
+  const grade = data.grade ?? null;
+  if (grade !== null && (typeof grade !== "string" || !GRADES.has(grade))) throw new HttpError(400, "Ungültiger Grad.");
+  const kind = data.kind ?? null;
+  if (kind !== null && (typeof kind !== "string" || !KINDS.has(kind))) throw new HttpError(400, "Ungültige Boulder-Art.");
   return {
     name: text(data.name, "Name", 80),
-    grade: data.grade,
+    grade: grade as string | null,
+    kind: kind as string | null,
+    matchAllowed: data.match_allowed !== false,
     description: text(data.description ?? "", "Beschreibung", 500, 0),
     holds: JSON.stringify(parseHolds(data.holds)),
   };
@@ -159,30 +245,63 @@ const dimension = (n: unknown) => {
 
 const notAllowed = () => new HttpError(405, "Methode nicht erlaubt.");
 
-async function gyms(req: Request, user: User, id?: string, sub?: string) {
+const gymOfWall = async (wallId: string) =>
+  one(await sql()<{ gym_id: string }>`SELECT gym_id FROM walls WHERE id = ${wallId}`, "Wand").gym_id;
+
+const gymOfBoulder = async (boulderId: string) =>
+  one(
+    await sql()<{ gym_id: string }>`
+      SELECT w.gym_id FROM boulders b JOIN walls w ON w.id = b.wall_id WHERE b.id = ${boulderId}`,
+    "Boulder",
+  ).gym_id;
+
+async function gyms(req: Request, user: User, id?: string, sub?: string, subId?: string) {
   if (!id) {
-    if (req.method === "GET") return json(await selectGyms(null));
+    if (req.method === "GET") return json(await selectGyms(user, null));
     if (req.method === "POST") {
       const data = await body(req);
       const rows = await sql()<{ id: string }>`
         INSERT INTO gyms (name, location, created_by)
         VALUES (${text(data.name, "Name der Halle", 80)}, ${text(data.location ?? "", "Ort", 80, 0)}, ${user.id})
         RETURNING id`;
-      return json(one(await selectGyms(rows[0].id), "Halle"), 201);
+      // Whoever opens a gym looks after it.
+      await sql()`INSERT INTO gym_admins (gym_id, user_id) VALUES (${rows[0].id}, ${user.id}) ON CONFLICT DO NOTHING`;
+      return json(one(await selectGyms(user, rows[0].id), "Halle"), 201);
     }
     throw notAllowed();
   }
   uuid(id, "Halle");
-  if (sub === "walls" && req.method === "GET") return json(await selectWalls(null, id));
-  if (!sub && req.method === "GET") return json(one(await selectGyms(id), "Halle"));
+  if (sub === "walls" && req.method === "GET") return json(await selectWalls(user, null, id));
+  if (sub === "admins") {
+    // Only the site admin decides who manages a gym.
+    if (!user.is_admin) throw new HttpError(403, "Nur für Admins.");
+    if (!subId && req.method === "GET") {
+      return json(await sql()`
+        SELECT u.id, u.username, u.email FROM gym_admins ga JOIN users u ON u.id = ga.user_id
+        WHERE ga.gym_id = ${id} ORDER BY u.username`);
+    }
+    if (subId && (req.method === "PUT" || req.method === "DELETE")) {
+      uuid(subId, "Konto");
+      if (req.method === "PUT") {
+        one(await sql()`SELECT 1 FROM users WHERE id = ${subId}`, "Konto");
+        one(await sql()`SELECT 1 FROM gyms WHERE id = ${id}`, "Halle");
+        await sql()`INSERT INTO gym_admins (gym_id, user_id) VALUES (${id}, ${subId}) ON CONFLICT DO NOTHING`;
+      } else {
+        await sql()`DELETE FROM gym_admins WHERE gym_id = ${id} AND user_id = ${subId}`;
+      }
+      return json({ ok: true });
+    }
+    throw notAllowed();
+  }
+  if (!sub && req.method === "GET") return json(one(await selectGyms(user, id), "Halle"));
   if (!sub && req.method === "PUT") {
-    if (!user.is_admin) throw new HttpError(403, "Hallen können nur Admins bearbeiten.");
+    await requireGymManager(user, id, "Hallen bearbeiten");
     const data = await body(req);
     const rows = await sql()`
       UPDATE gyms SET name = ${text(data.name, "Name der Halle", 80)}, location = ${text(data.location ?? "", "Ort", 80, 0)}
       WHERE id = ${id} RETURNING id`;
     one(rows, "Halle");
-    return json(one(await selectGyms(id), "Halle"));
+    return json(one(await selectGyms(user, id), "Halle"));
   }
   if (!sub && req.method === "DELETE") {
     if (!user.is_admin) throw new HttpError(403, "Hallen können nur Admins löschen.");
@@ -203,30 +322,39 @@ async function walls(req: Request, user: User, id?: string, sub?: string) {
     const height = dimension(data.height);
     const image = jpeg(data.image, MAX_IMAGE);
     const thumb = jpeg(data.thumb, MAX_THUMB);
+    const shapes = JSON.stringify(parseShapes(data.hold_shapes ?? []));
     one(await sql()`SELECT 1 FROM gyms WHERE id = ${gymId}`, "Halle");
+    await requireGymManager(user, gymId, "Wände anlegen");
     const key = randomUUID();
     await Promise.all([photos().set(`${key}/full`, image), photos().set(`${key}/thumb`, thumb)]);
     const rows = await sql()<{ id: string }>`
-      INSERT INTO walls (gym_id, name, image_key, width, height, created_by)
-      VALUES (${gymId}, ${name}, ${key}, ${width}, ${height}, ${user.id}) RETURNING id`;
-    return json(one(await selectWalls(rows[0].id, null), "Wand"), 201);
+      INSERT INTO walls (gym_id, name, image_key, width, height, hold_shapes, created_by)
+      VALUES (${gymId}, ${name}, ${key}, ${width}, ${height}, ${shapes}::jsonb, ${user.id}) RETURNING id`;
+    return json(one(await selectWalls(user, rows[0].id, null), "Wand"), 201);
   }
   if (id) {
     uuid(id, "Wand");
-    if (sub === "boulders" && req.method === "GET") return json(await selectBoulders(user.id, { wallId: id }));
-    if (!sub && req.method === "GET") return json(one(await selectWalls(id, null), "Wand"));
+    if (sub === "boulders" && req.method === "GET") return json(await selectBoulders(user, { wallId: id }));
+    if (!sub && req.method === "GET") {
+      const shapes = new URL(req.url).searchParams.get("shapes") === "1";
+      return json(one(await selectWalls(user, id, null, shapes), "Wand"));
+    }
     if (!sub && req.method === "PUT") {
-      if (!user.is_admin) throw new HttpError(403, "Wände können nur Admins bearbeiten.");
-      const name = text((await body(req)).name, "Name der Wand", 80);
-      one(await sql()`UPDATE walls SET name = ${name} WHERE id = ${id} RETURNING id`, "Wand");
-      return json(one(await selectWalls(id, null), "Wand"));
+      await requireGymManager(user, await gymOfWall(id), "Wände bearbeiten");
+      const data = await body(req);
+      if (data.name !== undefined) {
+        await sql()`UPDATE walls SET name = ${text(data.name, "Name der Wand", 80)} WHERE id = ${id}`;
+      }
+      if (data.hold_shapes !== undefined) {
+        // Boulders keep their own copy of each outline, so changing the wall never alters them.
+        await sql()`UPDATE walls SET hold_shapes = ${JSON.stringify(parseShapes(data.hold_shapes))}::jsonb WHERE id = ${id}`;
+      }
+      return json(one(await selectWalls(user, id, null), "Wand"));
     }
     if (!sub && req.method === "DELETE") {
-      const rows = await sql()<WallRow>`
-        DELETE FROM walls WHERE id = ${id} AND (created_by = ${user.id} OR ${user.is_admin}::boolean)
-        RETURNING image_key`;
-      if (!rows[0]) throw new HttpError(403, "Nur wer die Wand hochgeladen hat, kann sie löschen.");
-      await removePhotos([rows[0].image_key]);
+      await requireGymManager(user, await gymOfWall(id), "Wände löschen");
+      const rows = await sql()<WallRow>`DELETE FROM walls WHERE id = ${id} RETURNING image_key`;
+      if (rows[0]) await removePhotos([rows[0].image_key]);
       return json({ ok: true });
     }
   }
@@ -240,9 +368,10 @@ async function boulders(req: Request, user: User, id?: string, sub?: string) {
     const b = parseBoulder(data);
     one(await sql()`SELECT 1 FROM walls WHERE id = ${wallId}`, "Wand");
     const rows = await sql()<{ id: string }>`
-      INSERT INTO boulders (wall_id, name, grade, description, holds, created_by)
-      VALUES (${wallId}, ${b.name}, ${b.grade}, ${b.description}, ${b.holds}::jsonb, ${user.id}) RETURNING id`;
-    return json(one(await selectBoulders(user.id, { id: rows[0].id }), "Boulder"), 201);
+      INSERT INTO boulders (wall_id, name, grade, kind, match_allowed, description, holds, created_by)
+      VALUES (${wallId}, ${b.name}, ${b.grade}, ${b.kind}, ${b.matchAllowed}, ${b.description}, ${b.holds}::jsonb, ${user.id})
+      RETURNING id`;
+    return json(one(await selectBoulders(user, { id: rows[0].id }), "Boulder"), 201);
   }
   if (id) {
     uuid(id, "Boulder");
@@ -257,22 +386,25 @@ async function boulders(req: Request, user: User, id?: string, sub?: string) {
       return json({ ok: true });
     }
     if (!sub && req.method === "GET") {
-      const boulder = one(await selectBoulders(user.id, { id }), "Boulder") as Owned & { wall_id: string };
+      const boulder = one(await selectBoulders(user, { id }), "Boulder");
       // The boulder page needs its wall too; sending both saves the client a second request.
       if (new URL(req.url).searchParams.get("with") !== "wall") return json(boulder);
-      return json({ boulder, wall: one(await selectWalls(boulder.wall_id, null), "Wand") });
+      return json({ boulder, wall: one(await selectWalls(user, boulder.wall_id, null), "Wand") });
     }
     if (!sub && req.method === "PUT") {
       const b = parseBoulder(await body(req));
       const rows = await sql()`
-        UPDATE boulders SET name = ${b.name}, grade = ${b.grade}, description = ${b.description}, holds = ${b.holds}::jsonb
+        UPDATE boulders
+        SET name = ${b.name}, grade = ${b.grade}, kind = ${b.kind}, match_allowed = ${b.matchAllowed},
+            description = ${b.description}, holds = ${b.holds}::jsonb
         WHERE id = ${id} AND created_by = ${user.id} RETURNING id`;
       if (!rows[0]) throw new HttpError(403, "Du kannst nur deine eigenen Boulder bearbeiten.");
-      return json(one(await selectBoulders(user.id, { id }), "Boulder"));
+      return json(one(await selectBoulders(user, { id }), "Boulder"));
     }
     if (!sub && req.method === "DELETE") {
+      const moderator = await canManageGym(user, await gymOfBoulder(id));
       const rows = await sql()`
-        DELETE FROM boulders WHERE id = ${id} AND (created_by = ${user.id} OR ${user.is_admin}::boolean) RETURNING id`;
+        DELETE FROM boulders WHERE id = ${id} AND (created_by = ${user.id} OR ${moderator}::boolean) RETURNING id`;
       if (!rows[0]) throw new HttpError(403, "Du kannst nur deine eigenen Boulder löschen.");
       return json({ ok: true });
     }
@@ -280,8 +412,8 @@ async function boulders(req: Request, user: User, id?: string, sub?: string) {
   throw notAllowed();
 }
 
-async function ascents(req: Request, user: User, id?: string) {
-  if (id === "mine" && req.method === "GET") return json(await selectAscents(null, user.id));
+async function ascents(req: Request, user: User, id?: string, sub?: string) {
+  if (id === "mine" && !sub && req.method === "GET") return json(await selectAscents(null, user.id));
   if (!id && req.method === "POST") {
     const data = await body(req);
     const boulderId = uuid(data.boulder_id, "Boulder");
@@ -292,14 +424,31 @@ async function ascents(req: Request, user: User, id?: string) {
     }
     const date = typeof data.climbed_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.climbed_at) ? data.climbed_at : "";
     if (!date || Number.isNaN(Date.parse(date))) throw new HttpError(400, "Ungültiges Datum.");
-    const notes = text(data.notes ?? "", "Notiz", 500, 0);
+    const notes = text(data.notes ?? "", "Kommentar", 500, 0);
+    const rating = data.rating ?? null;
+    if (rating !== null && !(Number.isInteger(rating) && (rating as number) >= 1 && (rating as number) <= 5)) {
+      throw new HttpError(400, "Die Bewertung geht von 1 bis 5 Sternen.");
+    }
+    const suggested = data.suggested_grade ?? null;
+    if (suggested !== null && (typeof suggested !== "string" || !GRADES.has(suggested))) {
+      throw new HttpError(400, "Ungültiger Grad-Vorschlag.");
+    }
     one(await sql()`SELECT 1 FROM boulders WHERE id = ${boulderId}`, "Boulder");
     await sql()`
-      INSERT INTO ascents (boulder_id, user_id, style, attempts, notes, climbed_at)
-      VALUES (${boulderId}, ${user.id}, ${data.style}, ${attempts as number | null}, ${notes}, ${date}::date)`;
+      INSERT INTO ascents (boulder_id, user_id, style, attempts, notes, rating, suggested_grade, climbed_at)
+      VALUES (${boulderId}, ${user.id}, ${data.style}, ${attempts as number | null}, ${notes},
+              ${rating as number | null}, ${suggested as string | null}, ${date}::date)`;
     return json({ ok: true }, 201);
   }
-  if (id && req.method === "DELETE") {
+  if (id && sub === "feedback" && req.method === "DELETE") {
+    // Moderation: remove comment, rating and grade suggestion but keep the logbook entry.
+    uuid(id);
+    const row = one(await sql()<{ boulder_id: string }>`SELECT boulder_id FROM ascents WHERE id = ${id}`, "Eintrag");
+    await requireGymManager(user, await gymOfBoulder(row.boulder_id), "Kommentare und Bewertungen entfernen");
+    await sql()`UPDATE ascents SET notes = '', rating = NULL, suggested_grade = NULL WHERE id = ${id}`;
+    return json({ ok: true });
+  }
+  if (id && !sub && req.method === "DELETE") {
     uuid(id);
     await sql()`DELETE FROM ascents WHERE id = ${id} AND user_id = ${user.id}`;
     return json({ ok: true });
@@ -324,7 +473,7 @@ async function playlists(req: Request, user: User, id?: string, sub?: string, bo
   uuid(id, "Playlist");
   const playlist = one(await selectPlaylists(user.id, null, id), "Playlist");
   if (!sub && req.method === "GET") {
-    return json({ ...playlist, boulders: await selectBoulders(user.id, { playlistId: id }) });
+    return json({ ...playlist, boulders: await selectBoulders(user, { playlistId: id }) });
   }
   if (!sub && req.method === "DELETE") {
     await sql()`DELETE FROM playlists WHERE id = ${id} AND user_id = ${user.id}`;
@@ -351,7 +500,12 @@ async function admin(req: Request, user: User, section?: string, id?: string) {
              (SELECT count(*)::int FROM boulders b WHERE b.created_by = u.id) AS boulder_count,
              (SELECT count(*)::int FROM ascents a WHERE a.user_id = u.id) AS ascent_count
       FROM users u ORDER BY u.created_at ASC`;
-    return json({ users, gyms: await selectGyms(null), boulders: await selectBoulders(user.id) });
+    const gymAdmins = await sql()<{ gym_id: string; user_id: string }>`SELECT gym_id, user_id FROM gym_admins`;
+    const gymList = (await selectGyms(user, null)).map((g) => ({
+      ...g,
+      admin_ids: gymAdmins.filter((a) => a.gym_id === g.id).map((a) => a.user_id),
+    }));
+    return json({ users, gyms: gymList, boulders: await selectBoulders(user) });
   }
   if (section === "users" && id) {
     uuid(id, "Konto");
@@ -383,11 +537,11 @@ async function admin(req: Request, user: User, section?: string, id?: string) {
 export default handler(async (req, context) => {
   const user = await requireUser(context);
   const [, , resource, id, sub, subId] = new URL(req.url).pathname.split("/");
-  if (resource === "gyms") return gyms(req, user, id, sub);
+  if (resource === "gyms") return gyms(req, user, id, sub, subId);
   if (resource === "walls") return walls(req, user, id, sub);
   if (resource === "boulders") return boulders(req, user, id, sub);
-  if (resource === "ascents" && !sub) return ascents(req, user, id);
-  if (resource === "likes" && !id && req.method === "GET") return json(await selectBoulders(user.id, { likedBy: user.id }));
+  if (resource === "ascents") return ascents(req, user, id, sub);
+  if (resource === "likes" && !id && req.method === "GET") return json(await selectBoulders(user, { likedBy: user.id }));
   if (resource === "playlists") return playlists(req, user, id, sub, subId);
   if (resource === "admin") return admin(req, user, id, sub);
   throw new HttpError(404, "Nicht gefunden.");

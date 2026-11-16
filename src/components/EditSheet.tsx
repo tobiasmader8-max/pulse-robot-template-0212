@@ -29,10 +29,12 @@ interface Props {
   destructive?: boolean;
   /** Destructive action offered below the form, behind a confirmation. */
   danger?: { label: string; title: string; description: string; onConfirm: () => void };
+  /** Extra rows between the form and the destructive action. */
+  children?: React.ReactNode;
 }
 
 /** Small admin sheet for renaming a gym or wall. */
-export default function EditSheet({ title, description, fields, values, open, onOpenChange, onSave, saveLabel, destructive, danger }: Props) {
+export default function EditSheet({ title, description, fields, values, open, onOpenChange, onSave, saveLabel, destructive, danger, children }: Props) {
   const [draft, setDraft] = useState(values);
   const [busy, setBusy] = useState(false);
 
@@ -86,6 +88,7 @@ export default function EditSheet({ title, description, fields, values, open, on
             {busy ? "Wird gespeichert…" : (saveLabel ?? "Sichern")}
           </Button>
         </form>
+        {children}
         {danger && (
           <div className="ios-list">
             <ConfirmDelete title={danger.title} description={danger.description} onConfirm={danger.onConfirm}>

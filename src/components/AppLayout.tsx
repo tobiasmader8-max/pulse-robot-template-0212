@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Bookmark, BookOpen, CircleUserRound, Warehouse } from "lucide-react";
+import { Bookmark, BookOpen, CircleUserRound, Mountain } from "lucide-react";
 import { navDirection } from "@/lib/navDirection";
 import { cn } from "@/lib/utils";
 import Spinner from "./Spinner";
 
 const NAV = [
-  { to: "/", label: "Hallen", icon: Warehouse, end: true },
+  { to: "/", label: "Boulder", icon: Mountain, end: true },
   { to: "/saved", label: "Gesichert", icon: Bookmark, end: false },
   { to: "/logbook", label: "Logbuch", icon: BookOpen, end: false },
   { to: "/profile", label: "Profil", icon: CircleUserRound, end: false },
@@ -25,6 +25,8 @@ export function Logo({ className }: { className?: string }) {
 export default function AppLayout() {
   const { pathname } = useLocation();
   const direction = navDirection(pathname);
+  /** The first tab stands for the whole browse area, not only "/". */
+  const browsing = /^\/(wall|gym)\//.test(pathname);
   return (
     <div className="flex min-h-[100dvh] flex-col">
       {/* Desktop: translucent toolbar */}
@@ -43,7 +45,7 @@ export default function AppLayout() {
                 className={({ isActive }) =>
                   cn(
                     "rounded-full px-3.5 py-1.5 text-[15px] font-medium text-foreground/80 active:opacity-60",
-                    isActive && "bg-primary/[0.14] text-primary",
+                    (isActive || (to === "/" && browsing)) && "bg-primary/[0.14] text-primary",
                   )
                 }
               >
@@ -73,7 +75,7 @@ export default function AppLayout() {
               className={({ isActive }) =>
                 cn(
                   "flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-muted-foreground",
-                  isActive && "text-primary",
+                  (isActive || (to === "/" && browsing)) && "text-primary",
                 )
               }
             >

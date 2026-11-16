@@ -5,18 +5,24 @@ Läuft komplett auf Netlify (Website, Funktionen, Datenbank, Foto-Speicher).
 
 ## Funktionen
 
-- **Login** mit E-Mail, Passwort und Benutzername
-- **Hallen**: jeder kann Hallen anlegen; jede Halle enthält beliebig viele Wände
-- **Wände**: beliebig viele Fotos hochladen (werden vor dem Upload automatisch verkleinert, plus Vorschaubild)
-- **Neuer Boulder**: Ringe auf das Foto tippen – Start (grün), Griff (blau), Tritt (gelb), Top (rot);
-  Ringe verschieben, Größe ändern, nummerieren (automatisch oder einzeln), Rückgängig, Zoom
-- **Gefällt mir und Playlists**: Boulder mit einem Tipp liken oder in eigenen Playlists sichern
-- **Wandfoto zoomen** mit zwei Fingern; die Seite selbst lässt sich nicht zoomen
-- **Admin-Bereich** (im Profil): Benutzer, Boulder und Hallen löschen, Admin-Rechte vergeben.
-  Das zuerst registrierte Konto ist Admin.
-- **Logbuch**: Begehungen als Flash / Top / Projekt mit Datum, Versuchen und Notiz; Statistik nach Grad
-- Alle angemeldeten Nutzer sehen alle Wände, Boulder und Begehungen; ändern und löschen kann man nur Eigenes
-- Oberfläche in Apples Designsprache, mit hellem und dunklem Erscheinungsbild
+- **Login** mit E-Mail, Passwort und Benutzername; Name, Passwort und Konto lassen sich im Profil ändern
+- **Start direkt an der Wand**: Die App öffnet die zuletzt benutzte Spraywall. Ein Tipp auf den Namen öffnet
+  das Menü zum Wechseln von Halle und Wand, mit Suche
+- **Hallen und Wände**: Jeder kann eine Halle anlegen und wird ihr Admin. Wände legen Hallen-Admins an
+- **Griffe automatisch umrandet**: Beim Hochladen eines Wandfotos erkennt die App die Griffe im Browser und
+  zieht Umrisse. Auf der Seite „Griffe prüfen“ löscht man falsche, tippt fehlende an oder lädt eine SVG mit
+  fertigen Umrissen hoch
+- **Boulder bauen**: umrandete Griffe antippen – Start (grün), Griff (blau), Tritt (gelb), Top (rot),
+  optional nummeriert. Wo kein Umriss ist, setzt ein Tipp einen Ring. Boulder können ein Projekt ohne Grad
+  sein, eine Art haben (Max, TOKT, Ausdauer) und Matchen erlauben oder verbieten
+- **Boulder-Ansicht**: Der Rest der Wand wird abgedunkelt, die Griffe bleiben hell. Wischen blättert weiter
+- **Loggen** als Flash / Top / Projekt mit Versuchen, Sterne-Bewertung, Kommentar und Grad-Vorschlag.
+  Ab drei Grad-Vorschlägen zeigt die App den mittleren Vorschlag als Grad
+- **Liste** mit Suche, Filter (Grad, Art, Projekte, geschafft, Gefällt mir, eigene, ohne Begehung) und
+  Sortierung nach Datum, Begehungen oder Bewertung
+- **Gefällt mir und Playlists**
+- **Admin-Bereich**: Benutzer, Boulder und Hallen löschen, Admins je Halle festlegen, Passwörter neu setzen
+- Oberfläche in Apples Designsprache mit Glas-Knöpfen, hell und dunkel; nur Hochformat
 
 ## Aufbau
 

@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronsUpDown, Hash, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { GRADES, HOLD_TYPES, errorMessage } from "@/lib/holds";
-import type { Hold, HoldType } from "@/lib/types";
+import { GRADES, HOLD_TYPES, KINDS, errorMessage } from "@/lib/holds";
+import type { BoulderKind, Hold, HoldType } from "@/lib/types";
+import { bounds, contains } from "@/lib/detect";
+import { useLockScroll } from "@/hooks/useLockScroll";
+import { Switch } from "@/components/ui/switch";
+import Segmented from "@/components/Segmented";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -15,6 +19,8 @@ import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import Spinner from "@/components/Spinner";
 import WallCanvas from "@/components/WallCanvas";
+
+const KIND_OPTIONS: { value: BoulderKind | ""; label: string }[] = [{ value: "", label: "Keine" }, ...KINDS];
 
 const MIN_R = 0.012;
 const MAX_R = 0.12;
@@ -33,7 +39,9 @@ export default function BoulderEditor() {
     enabled: !!editId,
   });
   const wallId = params.wallId ?? existing.data?.wall_id ?? "";
-  const wall = useQuery({ queryKey: ["wall", wallId], queryFn: () => api.getWall(wallId), enabled: !!wallId });
+  // The editor needs the wall's hold outlines, which the lighter wall record leaves out.
+  const wall = useQuery({ queryKey: ["wall-shapes", wallId], queryFn: () => api.getWallShapes(wallId), enabled: !!wallId });
+  useLockScroll();
 
   const [holds, setHolds] = useState<Hold[]>([]);
   const [history, setHistory] = useState<Hold[][]>([]);
@@ -43,7 +51,10 @@ export default function BoulderEditor() {
   const [radius, setRadius] = useState(DEFAULT_R);
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState("");
+  /** Empty string: an open project without a grade. */
   const [grade, setGrade] = useState("6A");
+  const [kind, setKind] = useState<BoulderKind | "">("");
+  const [matchAllowed, setMatchAllowed] = useState(true);
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const loaded = useRef(false);
@@ -54,7 +65,10 @@ export default function BoulderEditor() {
     loaded.current = true;
     setHolds(b.holds);
     setName(b.name);
-    setGrade(b.grade);
+    // Edit what the setter chose, not the community's suggestion.
+    setGrade(b.set_grade ?? "");
+    setKind(b.kind ?? "");
+    setMatchAllowed(b.match_allowed);
     setDescription(b.description);
     setNumbering(b.holds.some((h) => h.n != null));
   }, [existing.data]);
@@ -82,8 +96,19 @@ export default function BoulderEditor() {
   const selected = holds.find((h) => h.id === selectedId) ?? null;
   const nextNumber = () => Math.max(0, ...holds.map((h) => h.n ?? 0)) + 1;
 
+  // Outlines of the wall that this boulder does not use yet; tapping one picks that hold.
+  const freeOutlines = useMemo(() => {
+    const used = new Set(holds.map((h) => h.id));
+    return (wall.data?.hold_shapes ?? []).filter((shape) => !used.has(shape.id));
+  }, [wall.data?.hold_shapes, holds]);
+
   const addHold = (p: { x: number; y: number }) => {
-    const hold: Hold = { id: crypto.randomUUID(), ...p, r: radius, type: activeType };
+    // Smallest outline under the finger wins when holds overlap; elsewhere a ring is placed.
+    const shape = freeOutlines.filter((o) => contains(o.pts, p.x, p.y)).sort((a, b) => a.pts.length - b.pts.length)[0];
+    const aspect = wall.data ? wall.data.width / wall.data.height : 1;
+    const hold: Hold = shape
+      ? { id: shape.id, ...bounds(shape.pts, aspect), type: activeType, pts: shape.pts }
+      : { id: crypto.randomUUID(), ...p, r: radius, type: activeType };
     if (numbering) hold.n = nextNumber();
     change([...holds, hold]);
     setSelectedId(hold.id);
@@ -142,7 +167,9 @@ export default function BoulderEditor() {
         id: editId,
         wall_id: wallId,
         name: name.trim(),
-        grade,
+        grade: grade || null,
+        kind: kind || null,
+        match_allowed: matchAllowed,
         description: description.trim(),
         holds,
       });
@@ -196,6 +223,7 @@ export default function BoulderEditor() {
           width={w.width}
           height={w.height}
           holds={holds}
+          outlines={freeOutlines}
           fill
           editable
           selectedId={selectedId}
@@ -206,7 +234,7 @@ export default function BoulderEditor() {
         />
         {holds.length === 0 && (
           <p className="material pointer-events-none absolute left-1/2 top-3 w-max max-w-[90%] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[13px] font-medium shadow-lg">
-            Farbe wählen und auf einen Griff tippen
+            {freeOutlines.length ? "Farbe wählen und umrandete Griffe antippen" : "Farbe wählen und auf einen Griff tippen"}
           </p>
         )}
       </div>
@@ -214,6 +242,10 @@ export default function BoulderEditor() {
       <footer className="material pb-safe shrink-0 border-t border-border/50">
         {selected ? (
           <div className="flex h-[56px] items-center gap-2.5 px-4">
+            {selected.pts ? (
+              <span className="min-w-0 flex-1 text-[13px] text-muted-foreground">Typ unten ändern, nummerieren oder entfernen</span>
+            ) : (
+              <>
             <span className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
             <Slider
               aria-label="Ringgröße"
@@ -229,6 +261,8 @@ export default function BoulderEditor() {
               className="min-w-0 flex-1"
             />
             <span className="h-5 w-5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
+              </>
+            )}
             <div className="flex h-11 shrink-0 items-center rounded-xl bg-secondary">
               <button
                 type="button"
@@ -344,6 +378,7 @@ export default function BoulderEditor() {
                     onChange={(e) => setGrade(e.target.value)}
                     className="native-select w-auto text-right text-primary"
                   >
+                    <option value="">Projekt (ohne Grad)</option>
                     {GRADES.map((g) => (
                       <option key={g} value={g}>
                         {g}
@@ -353,6 +388,20 @@ export default function BoulderEditor() {
                   <ChevronsUpDown className="pointer-events-none absolute right-3 h-4 w-4" />
                 </span>
               </label>
+              <label className="relative flex min-h-[48px] cursor-pointer items-center justify-between gap-3 px-4">
+                <span className="text-[17px]">Matchen erlaubt</span>
+                <Switch checked={matchAllowed} onCheckedChange={setMatchAllowed} />
+              </label>
+            </div>
+            <div>
+              <h3 className="section-label">Art (optional)</h3>
+              <Segmented
+                label="Boulder-Art"
+                className="mt-1.5"
+                value={kind}
+                onChange={(v) => setKind(v)}
+                options={KIND_OPTIONS}
+              />
             </div>
             <div className="ios-list">
               <Textarea

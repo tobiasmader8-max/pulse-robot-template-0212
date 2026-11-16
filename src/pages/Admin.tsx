@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Trash2 } from "lucide-react";
+import { Check, KeyRound, Trash2, UserCog } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate } from "@/lib/holds";
@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { NavRow } from "@/components/AppLayout";
 import BoulderRow, { LIST_INSET } from "@/components/BoulderRow";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
 import Segmented from "@/components/Segmented";
@@ -40,6 +41,7 @@ export default function Admin() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("users");
   const [resetFor, setResetFor] = useState<{ id: string; username: string } | null>(null);
+  const [adminsFor, setAdminsFor] = useState<string | null>(null);
   const overview = useQuery({
     queryKey: ["admin"],
     queryFn: () => api.adminOverview(),
@@ -169,11 +171,19 @@ export default function Admin() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[17px]">{g.name}</p>
                     <p className="truncate text-[13px] text-muted-foreground">
-                      {[g.location, `von ${g.creator_name}`, `${g.wall_count} Wände`, `${g.boulder_count} Boulder`]
+                      {[g.location, `${g.wall_count} Wände`, `${g.boulder_count} Boulder`]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
                   </div>
+                  <button
+                    onClick={() => setAdminsFor(g.id)}
+                    aria-label={`Admins von ${g.name} festlegen`}
+                    className="tabular flex h-11 shrink-0 items-center gap-1 rounded-full px-2 text-[15px] text-primary active:bg-secondary"
+                  >
+                    <UserCog className="h-[18px] w-[18px]" />
+                    {g.admin_ids.length}
+                  </button>
                   <DeleteButton
                     label={`${g.name} löschen`}
                     title={`„${g.name}“ löschen?`}
@@ -186,6 +196,44 @@ export default function Admin() {
           )}
         </>
       )}
+      {(() => {
+        const gym = data?.gyms.find((g) => g.id === adminsFor);
+        return (
+          <Dialog open={!!gym} onOpenChange={(open) => !open && setAdminsFor(null)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Admins der Halle</DialogTitle>
+                <DialogDescription>
+                  {gym ? `„${gym.name}“: ` : ""}Hallen-Admins dürfen Halle und Wände bearbeiten, Wände anlegen und in dieser Halle
+                  Boulder, Kommentare und Bewertungen entfernen.
+                </DialogDescription>
+              </DialogHeader>
+              <ul className="ios-list">
+                {data?.users.map((u) => {
+                  const on = !!gym?.admin_ids.includes(u.id);
+                  return (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() => gym && run(() => api.adminSetGymAdmin(gym.id, u.id, !on), on ? "Als Hallen-Admin entfernt" : "Zum Hallen-Admin gemacht")}
+                        className="flex min-h-[52px] w-full items-center gap-3 px-4 py-1.5 text-left active:bg-secondary"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[17px]">{u.username}</span>
+                          <span className="block truncate text-[13px] text-muted-foreground">{u.email}</span>
+                        </span>
+                        <Check className={on ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-0"} strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </>
   );
 }

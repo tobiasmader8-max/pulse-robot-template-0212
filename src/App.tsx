@@ -15,12 +15,12 @@ import {
 } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { api } from "@/lib/api";
+import { lastWall } from "@/lib/prefs";
 import { AuthProvider, rememberedUser, useAuth } from "@/hooks/useAuth";
 import AppLayout from "@/components/AppLayout";
 import Spinner from "@/components/Spinner";
 // The browse path (gyms → walls → boulders) ships in the first bundle; everything else loads on demand.
-import Gyms from "./pages/Gyms";
-import Gym from "./pages/Gym";
+import Home, { GymLanding } from "./pages/Home";
 import WallDetail from "./pages/WallDetail";
 import BoulderDetail from "./pages/BoulderDetail";
 
@@ -30,6 +30,7 @@ const pages = {
   PlaylistPage: () => import("./pages/PlaylistPage"),
   Admin: () => import("./pages/Admin"),
   BoulderEditor: () => import("./pages/BoulderEditor"),
+  ShapeEditor: () => import("./pages/ShapeEditor"),
   Logbook: () => import("./pages/Logbook"),
   Profile: () => import("./pages/Profile"),
   NotFound: () => import("./pages/NotFound"),
@@ -40,6 +41,7 @@ const Saved = lazy(pages.Saved);
 const PlaylistPage = lazy(pages.PlaylistPage);
 const Admin = lazy(pages.Admin);
 const BoulderEditor = lazy(pages.BoulderEditor);
+const ShapeEditor = lazy(pages.ShapeEditor);
 const Logbook = lazy(pages.Logbook);
 const Profile = lazy(pages.Profile);
 const NotFound = lazy(pages.NotFound);
@@ -67,7 +69,7 @@ const persistOptions = {
     retry: removeOldestQuery,
   }),
   maxAge: 7 * DAY,
-  buster: "2",
+  buster: "3",
   dehydrateOptions: {
     shouldDehydrateQuery: (query: {
       state: { status: string };
@@ -78,14 +80,14 @@ const persistOptions = {
 
 // A returning visitor's first requests start before React has rendered anything.
 if (rememberedUser()) {
-  queryClient.prefetchQuery({
-    queryKey: ["gyms"],
-    queryFn: () => api.listGyms(),
-  });
-  queryClient.prefetchQuery({
-    queryKey: ["my-ascents"],
-    queryFn: () => api.listMyAscents(),
-  });
+  const wallId = lastWall();
+  if (wallId) {
+    queryClient.prefetchQuery({ queryKey: ["wall", wallId], queryFn: () => api.getWall(wallId) });
+    queryClient.prefetchQuery({ queryKey: ["boulders", wallId], queryFn: () => api.listBoulders(wallId) });
+  } else {
+    queryClient.prefetchQuery({ queryKey: ["gyms"], queryFn: () => api.listGyms() });
+  }
+  queryClient.prefetchQuery({ queryKey: ["my-ascents"], queryFn: () => api.listMyAscents() });
 }
 
 /** Fetches the remaining page bundles while the browser is idle, so navigation never waits on them. */
@@ -127,8 +129,8 @@ function App() {
               <Route path="/auth" element={<Auth />} />
               <Route element={<Protected />}>
                 <Route element={<AppLayout />}>
-                  <Route path="/" element={<Gyms />} />
-                  <Route path="/gym/:gymId" element={<Gym />} />
+                  <Route path="/" element={<Home />} />
+                  <Route path="/gym/:gymId" element={<GymLanding />} />
                   <Route path="/saved" element={<Saved />} />
                   <Route
                     path="/playlist/:playlistId"
@@ -141,6 +143,7 @@ function App() {
                 </Route>
                 <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
                 <Route path="/wall/:wallId/new" element={<BoulderEditor />} />
+              <Route path="/wall/:wallId/shapes" element={<ShapeEditor />} />
                 <Route
                   path="/boulder/:boulderId/edit"
                   element={<BoulderEditor />}

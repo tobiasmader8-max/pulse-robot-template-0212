@@ -20,7 +20,7 @@ export const LIST_INSET = { "--separator-inset": "4.65rem" } as React.CSSPropert
 export default function BoulderRow({ boulder: b, detail, sent, action, ids }: Props) {
   const content = (
     <>
-      <GradeBadge grade={b.grade} />
+      <GradeBadge grade={b.grade ?? "Proj."} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[17px]">{b.name}</p>
         <p className="truncate text-[13px] text-muted-foreground">

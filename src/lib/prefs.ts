@@ -45,3 +45,23 @@ export function firstTime(hint: string) {
     return false;
   }
 }
+
+const LAST_WALL = "spraylog-wall";
+
+/** The wall the app opens on, or null when none has been viewed on this device. */
+export function lastWall() {
+  try {
+    return localStorage.getItem(LAST_WALL);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberWall(id: string | null) {
+  try {
+    if (id) localStorage.setItem(LAST_WALL, id);
+    else localStorage.removeItem(LAST_WALL);
+  } catch {
+    // storage unavailable: the app simply opens on the first gym
+  }
+}

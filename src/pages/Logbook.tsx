@@ -13,7 +13,7 @@ export default function Logbook() {
 
   const stats = useMemo(() => {
     const sends = (data ?? []).filter((a) => a.style !== "project" && a.boulder);
-    const unique = new Map(sends.map((a) => [a.boulder_id, a.boulder!.grade]));
+    const unique = new Map(sends.filter((a) => a.boulder!.grade).map((a) => [a.boulder_id, a.boulder!.grade as string]));
     const perGrade = new Map<string, number>();
     unique.forEach((g) => perGrade.set(g, (perGrade.get(g) ?? 0) + 1));
     const grades = GRADES.filter((g) => perGrade.has(g));
@@ -102,7 +102,7 @@ export default function Logbook() {
                   to={a.boulder ? `/boulder/${a.boulder.id}` : "#"}
                   className="flex min-h-[60px] items-center gap-3 px-4 py-2 active:bg-secondary"
                 >
-                  <GradeBadge grade={a.boulder?.grade ?? "?"} />
+                  <GradeBadge grade={a.boulder ? (a.boulder.grade ?? "Proj.") : "?"} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[17px]">{a.boulder?.name ?? "Gelöschter Boulder"}</p>
                     {(a.attempts || a.notes) && (

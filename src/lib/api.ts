@@ -1,4 +1,4 @@
-import type { AdminUser, Api, ApiUser, Ascent, Boulder, Gym, Playlist, Wall } from "./types";
+import type { AdminGym, AdminUser, Api, ApiUser, Ascent, Boulder, Gym, Playlist, Wall } from "./types";
 
 const listeners = new Set<(user: ApiUser | null) => void>();
 const notify = (user: ApiUser | null) => listeners.forEach((cb) => cb(user));
@@ -77,6 +77,8 @@ export const api: Api = {
 
   listWalls: (gymId) => request<Wall[]>(`/api/gyms/${gymId}/walls`),
   getWall: (id) => request<Wall>(`/api/walls/${id}`),
+  getWallShapes: (id) => request<Wall>(`/api/walls/${id}?shapes=1`),
+  saveWallShapes: (id, shapes) => request<Wall>(`/api/walls/${id}`, send("PUT", { hold_shapes: shapes })),
   async createWall({ image, thumb, ...fields }) {
     const [imageData, thumbData] = await Promise.all([base64(image), base64(thumb)]);
     return request<Wall>("/api/walls", send("POST", { ...fields, image: imageData, thumb: thumbData }));
@@ -100,6 +102,9 @@ export const api: Api = {
   async logAscent(input) {
     await request("/api/ascents", send("POST", input));
   },
+  async removeFeedback(ascentId) {
+    await request(`/api/ascents/${ascentId}/feedback`, send("DELETE"));
+  },
   async deleteAscent(id) {
     await request(`/api/ascents/${id}`, send("DELETE"));
   },
@@ -118,7 +123,10 @@ export const api: Api = {
     await request(`/api/playlists/${playlistId}/items/${boulderId}`, send(included ? "PUT" : "DELETE"));
   },
 
-  adminOverview: () => request<{ users: AdminUser[]; gyms: Gym[]; boulders: Boulder[] }>("/api/admin/overview"),
+  adminOverview: () => request<{ users: AdminUser[]; gyms: AdminGym[]; boulders: Boulder[] }>("/api/admin/overview"),
+  async adminSetGymAdmin(gymId, userId, isAdmin) {
+    await request(`/api/gyms/${gymId}/admins/${userId}`, send(isAdmin ? "PUT" : "DELETE"));
+  },
   async adminDeleteUser(id) {
     await request(`/api/admin/users/${id}`, send("DELETE"));
   },

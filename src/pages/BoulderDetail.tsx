@@ -13,18 +13,21 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   Heart,
   Info,
   Minus,
   Pencil,
   Plus,
+  Star,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { errorMessage, formatDate, today } from "@/lib/holds";
+import { GRADES, errorMessage, formatDate, today } from "@/lib/holds";
 import type { Ascent, AscentStyle, Boulder } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
+import { useLockScroll } from "@/hooks/useLockScroll";
 import { navDirection } from "@/lib/navDirection";
 import { firstTime } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
@@ -38,6 +41,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { GradeText, KindTag, NoMatchIcon, Stars } from "@/components/BoulderMeta";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import Legend, { ErrorNote, StyleTag } from "@/components/Legend";
 import SaveSheet from "@/components/SaveSheet";
@@ -84,10 +88,14 @@ function LogDialog({
   const [attempts, setAttempts] = useState("");
   const [date, setDate] = useState(today);
   const [notes, setNotes] = useState("");
+  const [rating, setRating] = useState(0);
+  const [suggested, setSuggested] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setRating(0);
+    setSuggested("");
     // Only a counted single attempt is a flash; an uncounted send must not default to one.
     setStyle(counted === 1 ? "flash" : "top");
     setAttempts(counted > 1 ? String(counted) : "");
@@ -104,6 +112,8 @@ function LogDialog({
         style,
         attempts: style === "flash" ? 1 : attempts ? Number(attempts) : null,
         notes: notes.trim(),
+        rating: rating || null,
+        suggested_grade: suggested || null,
         climbed_at: date,
       });
       await Promise.all([
@@ -168,15 +178,58 @@ function LogDialog({
             </label>
           </div>
           <div className="ios-list">
+            <div className={cn(ROW, "min-h-[48px] pr-2")}>
+              <span className={ROW_LABEL}>Bewertung</span>
+              <span className="flex" role="radiogroup" aria-label="Bewertung in Sternen">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={rating === n}
+                    aria-label={`${n} ${n === 1 ? "Stern" : "Sterne"}`}
+                    // Tapping the chosen star again clears the rating.
+                    onClick={() => setRating(rating === n ? 0 : n)}
+                    className="flex h-11 w-9 items-center justify-center active:opacity-60"
+                  >
+                    <Star className={cn("h-6 w-6", n <= rating ? "fill-[#FFCC00] text-[#FFCC00]" : "text-muted-foreground/50")} strokeWidth={1.8} />
+                  </button>
+                ))}
+              </span>
+            </div>
+            <label className={ROW}>
+              <span className={ROW_LABEL}>Dein Grad-Vorschlag</span>
+              <span className="relative flex items-center text-primary">
+                <select
+                  aria-label="Grad-Vorschlag"
+                  value={suggested}
+                  onChange={(e) => setSuggested(e.target.value)}
+                  className="native-select w-auto text-right text-primary"
+                >
+                  <option value="">Keiner</option>
+                  {GRADES.map((g) => (
+                    <option key={g} value={g}>
+                      {g}
+                    </option>
+                  ))}
+                </select>
+                <ChevronsUpDown className="pointer-events-none absolute right-3 h-4 w-4" />
+              </span>
+            </label>
+          </div>
+          <div className="ios-list">
             <Textarea
-              aria-label="Notiz"
+              aria-label="Kommentar"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Notiz (optional)"
+              placeholder="Kommentar (optional)"
               maxLength={500}
               rows={3}
             />
           </div>
+          <p className="footnote px-4">
+            Schlagen mindestens drei Leute einen Grad vor, zeigt die App den mittleren Vorschlag an.
+          </p>
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? "Wird gespeichert…" : "Loggen"}
           </Button>
@@ -214,6 +267,17 @@ function DetailsSheet({
       queryClient.invalidateQueries({ queryKey: ["boulder", b.id] }),
     ]);
 
+  /** Moderation by gym admins: clears what someone wrote, keeps their logbook entry. */
+  const moderate = async (ascent: Ascent) => {
+    try {
+      await api.removeFeedback(ascent.id);
+      await refresh();
+      toast("Kommentar und Bewertung entfernt");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
   const removeAscent = async (ascent: Ascent) => {
     try {
       await api.deleteAscent(ascent.id);
@@ -229,6 +293,8 @@ function DetailsSheet({
                 style: ascent.style,
                 attempts: ascent.attempts,
                 notes: ascent.notes,
+                rating: ascent.rating,
+                suggested_grade: ascent.suggested_grade,
                 climbed_at: ascent.climbed_at,
               });
               await refresh();
@@ -249,11 +315,24 @@ function DetailsSheet({
         <DialogHeader>
           <DialogTitle>{b.name}</DialogTitle>
           <DialogDescription>
-            {b.grade} · von {b.creator_name} · {formatDate(b.created_at)}
+            {[
+              b.grade ?? "Projekt ohne Grad",
+              b.grade_by_community && `gesetzt als ${b.set_grade ?? "Projekt"}`,
+              `von ${b.creator_name}`,
+              formatDate(b.created_at),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="rounded-xl bg-card px-4 py-3">
+          <p className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+            <span className="tag bg-secondary text-foreground/80">
+              {b.match_allowed ? "Matchen erlaubt" : "Kein Matchen"}
+            </span>
+            <KindTag kind={b.kind} />
+          </p>
           <Legend holds={b.holds} />
           {b.description && (
             <p className="mt-3 whitespace-pre-line text-[15px]">
@@ -290,10 +369,25 @@ function DetailsSheet({
                         ? ` · ${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}`
                         : ""}
                     </p>
+                    {(a.rating || a.suggested_grade) && (
+                      <p className="mt-1 flex items-center gap-2 text-[13px] text-muted-foreground">
+                        {a.rating && <Stars value={a.rating} size={13} />}
+                        {a.suggested_grade && <span>Vorschlag {a.suggested_grade}</span>}
+                      </p>
+                    )}
                     {a.notes && (
                       <p className="mt-1 whitespace-pre-line break-words text-[15px]">
                         {a.notes}
                       </p>
+                    )}
+                    {b.can_moderate && a.user_id !== user?.id && (a.notes || a.rating || a.suggested_grade) && (
+                      <button
+                        type="button"
+                        onClick={() => moderate(a)}
+                        className="text-danger mt-1 flex h-9 items-center text-[13px] active:opacity-60"
+                      >
+                        Kommentar und Bewertung entfernen
+                      </button>
                     )}
                   </div>
                   {a.user_id === user?.id ? (
@@ -338,6 +432,7 @@ export default function BoulderDetail() {
   const location = useLocation();
   const nav = (location.state ?? {}) as NavState;
   const queryClient = useQueryClient();
+  useLockScroll();
   const [sheet, setSheet] = useState<"log" | "save" | "details" | null>(null);
   const [attempts, setAttempts] = useState(
     () => attemptCounts.get(boulderId) ?? 0,
@@ -577,20 +672,31 @@ export default function BoulderDetail() {
       >
         <div className="flex shrink-0 items-start justify-between gap-4 px-4 pb-3 pt-1">
           <div className="shrink-0">
-            <p className="rounded-font tabular text-[34px] font-bold leading-none">
-              {b.grade}
+            <p className="flex h-9 items-center gap-2">
+              <GradeText grade={b.grade} className="text-[34px]" />
+              {!b.match_allowed && <NoMatchIcon className="text-muted-foreground" />}
             </p>
-            <p className="tabular mt-1.5 text-[13px] text-muted-foreground">
+            <p className="tabular mt-1 text-[13px] text-muted-foreground">
               {b.ascent_count}{" "}
               {b.ascent_count === 1 ? "Begehung" : "Begehungen"}
             </p>
+            {b.grade_by_community && (
+              <p className="text-[11px] text-muted-foreground">
+                Vorschlag aus {b.grade_vote_count} Logs
+              </p>
+            )}
           </div>
           <div className="min-w-0 text-right">
             <h1 className="line-clamp-2 break-words text-[22px] font-semibold leading-tight">
               {b.name}
             </h1>
-            <p className="mt-0.5 truncate text-[17px] text-muted-foreground">
-              {b.creator_name}
+            <p className="mt-1 flex items-center justify-end gap-1.5 text-[13px] text-muted-foreground">
+              <Stars value={b.rating_avg} size={15} />
+              {b.rating_count > 0 && <span className="tabular">({b.rating_count})</span>}
+            </p>
+            <p className="mt-0.5 flex items-center justify-end gap-2 text-[15px] text-muted-foreground">
+              <KindTag kind={b.kind} />
+              <span className="truncate">{b.creator_name}</span>
             </p>
           </div>
         </div>
@@ -607,8 +713,8 @@ export default function BoulderDetail() {
             width={w.width}
             height={w.height}
             holds={b.holds}
+            dim={b.holds.some((h) => h.pts)}
             fill
-            className="bg-transparent"
           />
         </div>
       </div>
@@ -708,7 +814,7 @@ export default function BoulderDetail() {
         boulder={b}
         open={sheet === "details"}
         onOpenChange={(o) => setSheet(o ? "details" : null)}
-        onDelete={own || user?.is_admin ? remove : undefined}
+        onDelete={own || b.can_moderate ? remove : undefined}
       />
     </div>
   );
