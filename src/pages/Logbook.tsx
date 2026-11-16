@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
 import { api } from "@/lib/api";
-import { GRADES, STYLE_LABEL, errorMessage, formatDate, gradeIndex } from "@/lib/holds";
-import { cn } from "@/lib/utils";
+import { GRADES, errorMessage, formatDate } from "@/lib/holds";
 import { Button } from "@/components/ui/button";
-import { GradeBadge } from "@/components/Legend";
+import { ErrorNote, GradeBadge, StyleTag } from "@/components/Legend";
 import Spinner from "@/components/Spinner";
 
 export default function Logbook() {
@@ -22,7 +22,7 @@ export default function Logbook() {
       flashes: new Set(sends.filter((a) => a.style === "flash").map((a) => a.boulder_id)).size,
       hardest: grades[grades.length - 1] ?? "–",
       sessions: new Set((data ?? []).map((a) => a.climbed_at)).size,
-      bars: grades.map((g) => ({ grade: g, count: perGrade.get(g)! })).sort((a, b) => gradeIndex(a.grade) - gradeIndex(b.grade)),
+      bars: grades.map((g) => ({ grade: g, count: perGrade.get(g)! })),
       max: Math.max(1, ...perGrade.values()),
     };
   }, [data]);
@@ -33,85 +33,88 @@ export default function Logbook() {
     return [...groups.entries()];
   }, [data]);
 
-  if (isLoading) return <Spinner />;
-  if (error) return <p className="text-sm text-red-300">{errorMessage(error)}</p>;
-
   return (
     <>
-      <h1 className="text-2xl font-bold">Mein Logbuch</h1>
+      <h1 className="title-large">Logbuch</h1>
 
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          ["Boulder getoppt", stats.tops],
-          ["davon Flash", stats.flashes],
-          ["Schwerster Grad", stats.hardest],
-          ["Klettertage", stats.sessions],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border bg-card p-3">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="tabular mt-1 text-2xl font-bold">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {isLoading && <Spinner />}
+      {error && (
+        <div className="mt-5">
+          <ErrorNote>{errorMessage(error)}</ErrorNote>
+        </div>
+      )}
+
+      {data && (
+        <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {(
+            [
+              ["Getoppt", stats.tops],
+              ["Flash", stats.flashes],
+              ["Schwerster Grad", stats.hardest],
+              ["Klettertage", stats.sessions],
+            ] as const
+          ).map(([label, value]) => (
+            <div key={label} className="rounded-2xl bg-card px-4 py-3">
+              <dt className="text-[13px] font-medium text-muted-foreground">{label}</dt>
+              <dd className="rounded-font tabular mt-0.5 text-[28px] font-bold leading-tight">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {stats.bars.length > 0 && (
-        <section className="mt-6 rounded-xl border bg-card p-4">
-          <h2 className="text-sm font-semibold">Getoppte Boulder nach Grad</h2>
-          <ul className="mt-3 space-y-1.5">
+        <section className="mt-3 rounded-2xl bg-card p-4">
+          <h2 className="text-[13px] font-medium text-muted-foreground">Getoppte Boulder nach Grad</h2>
+          <ul className="mt-3 space-y-2">
             {stats.bars.map(({ grade, count }) => (
-              <li key={grade} className="flex items-center gap-2 text-sm">
-                <span className="tabular w-9 shrink-0 text-muted-foreground">{grade}</span>
-                <span className="h-4 rounded-sm bg-primary" style={{ width: `calc((100% - 5rem) * ${count / stats.max})`, minWidth: 4 }} />
-                <span className="tabular">{count}</span>
+              <li key={grade} className="flex items-center gap-2 text-[15px]">
+                <span className="rounded-font tabular w-9 shrink-0 font-semibold">{grade}</span>
+                <span
+                  className="h-2 rounded-full bg-primary"
+                  style={{ width: `calc((100% - 5rem) * ${count / stats.max})`, minWidth: 8 }}
+                />
+                <span className="tabular text-muted-foreground">{count}</span>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {days.length === 0 && (
-        <div className="mt-8 rounded-xl border border-dashed px-6 py-12 text-center">
-          <h2 className="font-semibold">Dein Logbuch ist noch leer</h2>
-          <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+      {data && days.length === 0 && (
+        <div className="mt-14 flex flex-col items-center px-6 text-center">
+          <h2 className="text-[22px] font-bold">Noch keine Einträge</h2>
+          <p className="mt-1 max-w-[18rem] text-[15px] text-muted-foreground">
             Öffne einen Boulder und tippe auf „Begehung loggen“.
           </p>
-          <Button asChild className="mt-5">
+          <Button asChild className="mt-6">
             <Link to="/">Zu den Wänden</Link>
           </Button>
         </div>
       )}
 
       {days.map(([day, entries]) => (
-        <section key={day} className="mt-6">
-          <h2 className="text-sm font-semibold text-muted-foreground">{formatDate(day)}</h2>
-          <ul className="mt-2 divide-y rounded-xl border bg-card">
+        <section key={day} className="mt-7">
+          <h2 className="section-label">{formatDate(day)}</h2>
+          <ul className="ios-list mt-1.5" style={{ "--separator-inset": "4.65rem" } as React.CSSProperties}>
             {entries.map((a) => (
               <li key={a.id}>
                 <Link
                   to={a.boulder ? `/boulder/${a.boulder.id}` : "#"}
-                  className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-accent"
+                  className="flex min-h-[60px] items-center gap-3 px-4 py-2 active:bg-secondary"
                 >
                   <GradeBadge grade={a.boulder?.grade ?? "?"} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{a.boulder?.name ?? "Gelöschter Boulder"}</p>
+                    <p className="truncate text-[17px]">{a.boulder?.name ?? "Gelöschter Boulder"}</p>
                     {(a.attempts || a.notes) && (
-                      <p className="truncate text-xs text-muted-foreground">
+                      <p className="truncate text-[13px] text-muted-foreground">
                         {[a.attempts && `${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}`, a.notes]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
                     )}
                   </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
-                      a.style === "flash" && "bg-yellow-400/15 text-yellow-300",
-                      a.style === "top" && "bg-green-500/15 text-green-400",
-                      a.style === "project" && "bg-secondary text-muted-foreground",
-                    )}
-                  >
-                    {STYLE_LABEL[a.style]}
-                  </span>
+                  <StyleTag style={a.style} />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" strokeWidth={2.5} />
                 </Link>
               </li>
             ))}

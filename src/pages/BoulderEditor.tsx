@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, Minus, Plus, Trash2, Undo2, X } from "lucide-react";
+import { ChevronsUpDown, Hash, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { GRADES, HOLD_TYPES, errorMessage } from "@/lib/holds";
@@ -11,8 +11,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
 import Spinner from "@/components/Spinner";
@@ -152,7 +150,6 @@ export default function BoulderEditor() {
       await queryClient.invalidateQueries({ queryKey: ["boulders", wallId] });
       queryClient.invalidateQueries({ queryKey: ["walls"] });
       queryClient.invalidateQueries({ queryKey: ["wall", wallId] });
-      toast.success(editId ? "Boulder gespeichert." : "Boulder erstellt.");
       navigate(`/boulder/${saved.id}`, { replace: true });
     } catch (err) {
       toast.error(errorMessage(err));
@@ -163,28 +160,32 @@ export default function BoulderEditor() {
   if (existing.isLoading || wall.isLoading || (editId && !wallId)) return <Spinner full />;
   const loadError = existing.error ?? wall.error;
   if (loadError || !wall.data) {
-    return <p className="p-6 text-sm text-red-300">{errorMessage(loadError ?? "Wand nicht gefunden.")}</p>;
+    return <p className="text-danger p-6 text-[15px]">{errorMessage(loadError ?? "Wand nicht gefunden.")}</p>;
   }
   if (existing.data && existing.data.created_by !== user?.id) {
-    return <p className="p-6 text-sm text-red-300">Du kannst nur deine eigenen Boulder bearbeiten.</p>;
+    return <p className="text-danger p-6 text-[15px]">Du kannst nur deine eigenen Boulder bearbeiten.</p>;
   }
   const w = wall.data;
 
   return (
-    <div className="flex h-[100dvh] flex-col bg-background">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-2">
-        <Button variant="ghost" size="icon" onClick={close} aria-label="Editor schließen">
-          <X className="h-5 w-5" />
-        </Button>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-sm font-semibold">{editId ? "Boulder bearbeiten" : "Neuer Boulder"}</h1>
-          <p className="truncate text-xs text-muted-foreground">
+    <div className="flex h-[100dvh] flex-col bg-black">
+      <header className="material grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/50 px-4 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
+        <button onClick={close} className="justify-self-start text-[17px] text-primary active:opacity-60">
+          Abbrechen
+        </button>
+        <div className="min-w-0 text-center">
+          <h1 className="truncate text-[17px] font-semibold leading-tight">{editId ? "Boulder bearbeiten" : "Neuer Boulder"}</h1>
+          <p className="truncate text-[11px] leading-tight text-muted-foreground">
             {w.name} · {holds.length} {holds.length === 1 ? "Ring" : "Ringe"}
           </p>
         </div>
-        <Button size="sm" disabled={holds.length === 0} onClick={() => setSaveOpen(true)}>
+        <button
+          disabled={holds.length === 0}
+          onClick={() => setSaveOpen(true)}
+          className="justify-self-end text-[17px] font-semibold text-primary active:opacity-60 disabled:opacity-35"
+        >
           Weiter
-        </Button>
+        </button>
       </header>
 
       <div className="relative min-h-0 flex-1">
@@ -202,20 +203,17 @@ export default function BoulderEditor() {
           onMove={onMove}
         />
         {holds.length === 0 && (
-          <p className="pointer-events-none absolute left-1/2 top-3 w-max max-w-[90%] -translate-x-1/2 rounded-full bg-background/90 px-4 py-1.5 text-center text-xs shadow-lg">
+          <p className="material pointer-events-none absolute left-1/2 top-3 w-max max-w-[90%] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[13px] font-medium shadow-lg">
             Farbe wählen und auf einen Griff tippen
           </p>
         )}
       </div>
 
-      <footer className="pb-safe shrink-0 border-t bg-card">
+      <footer className="material pb-safe shrink-0 border-t border-border/50">
         {selected ? (
-          <div className="flex items-center gap-3 border-b px-3 py-2">
-            <Label htmlFor="hold-size" className="shrink-0 text-xs text-muted-foreground">
-              Größe
-            </Label>
+          <div className="flex h-[52px] items-center gap-3 px-4">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
             <Slider
-              id="hold-size"
               aria-label="Ringgröße"
               min={MIN_R}
               max={MAX_R}
@@ -228,42 +226,48 @@ export default function BoulderEditor() {
               }}
               className="min-w-0 flex-1"
             />
-            <div className="flex shrink-0 items-center rounded-md border">
+            <span className="h-5 w-5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
+            <div className="flex h-8 shrink-0 items-center rounded-lg bg-secondary">
               <button
                 type="button"
                 aria-label="Nummer verringern"
                 disabled={selected.n == null}
                 onClick={() => setNumber(selected.n! > 1 ? selected.n! - 1 : undefined)}
-                className="p-2 disabled:opacity-30"
+                className="flex h-8 w-9 items-center justify-center active:opacity-50 disabled:opacity-30"
               >
-                <Minus className="h-3.5 w-3.5" />
+                <Minus className="h-4 w-4" strokeWidth={2.5} />
               </button>
-              <span className="tabular w-7 text-center text-sm" aria-label="Nummer">
+              <span className="rounded-font tabular w-7 text-center text-[15px] font-semibold" aria-label="Nummer">
                 {selected.n ?? "–"}
               </span>
               <button
                 type="button"
                 aria-label="Nummer erhöhen"
                 onClick={() => setNumber(selected.n == null ? nextNumber() : selected.n + 1)}
-                className="p-2"
+                className="flex h-8 w-9 items-center justify-center active:opacity-50"
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-4 w-4" strokeWidth={2.5} />
               </button>
             </div>
-            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={removeSelected} aria-label="Ring löschen">
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            <button
+              type="button"
+              onClick={removeSelected}
+              aria-label="Ring löschen"
+              className="text-danger flex h-8 w-8 shrink-0 items-center justify-center active:opacity-50"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
           </div>
         ) : (
-          holds.length > 0 && (
-            <p className="border-b px-3 py-2 text-center text-xs text-muted-foreground">
-              Ring antippen zum Auswählen, dann ziehen, Größe oder Nummer ändern
-            </p>
-          )
+          <p className="flex h-[52px] items-center justify-center px-4 text-center text-[13px] text-muted-foreground">
+            {holds.length > 0
+              ? "Ring antippen, dann verschieben, Größe oder Nummer ändern"
+              : "Start, Griffe, Tritte und Top in eigenen Farben markieren"}
+          </p>
         )}
 
-        <div className="flex items-center gap-1.5 px-2 py-2">
-          <div className="grid min-w-0 flex-1 grid-cols-4 gap-1.5" role="radiogroup" aria-label="Grifftyp">
+        <div className="flex items-center gap-2 px-3 pb-2.5">
+          <div className="grid min-w-0 flex-1 grid-cols-4 gap-1 rounded-[11px] bg-secondary p-0.5" role="radiogroup" aria-label="Grifftyp">
             {HOLD_TYPES.map(({ type, label, color }) => {
               const active = (selected?.type ?? activeType) === type;
               return (
@@ -274,10 +278,9 @@ export default function BoulderEditor() {
                   aria-checked={active}
                   onClick={() => pickType(type)}
                   className={cn(
-                    "flex h-11 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium transition-colors",
-                    active ? "border-transparent bg-secondary text-foreground" : "text-muted-foreground",
+                    "flex h-10 items-center justify-center gap-1.5 rounded-[9px] text-[14px] font-medium transition-colors",
+                    active && "bg-[hsl(var(--segment))] font-semibold shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]",
                   )}
-                  style={active ? { boxShadow: `inset 0 0 0 2px ${color}` } : undefined}
                 >
                   <span className="h-3.5 w-3.5 shrink-0 rounded-full border-[3px]" style={{ borderColor: color }} />
                   {label}
@@ -292,11 +295,11 @@ export default function BoulderEditor() {
             title="Neue Ringe automatisch nummerieren"
             onClick={() => setNumbering((v) => !v)}
             className={cn(
-              "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border",
-              numbering ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground",
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:opacity-60",
+              numbering ? "bg-primary text-primary-foreground" : "bg-secondary text-primary",
             )}
           >
-            <Hash className="h-4 w-4" />
+            <Hash className="h-[18px] w-[18px]" strokeWidth={2.4} />
           </button>
           <button
             type="button"
@@ -304,15 +307,15 @@ export default function BoulderEditor() {
             title="Rückgängig"
             disabled={history.length === 0}
             onClick={undo}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border text-muted-foreground disabled:opacity-30"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary active:opacity-60 disabled:opacity-35"
           >
-            <Undo2 className="h-4 w-4" />
+            <Undo2 className="h-[18px] w-[18px]" strokeWidth={2.4} />
           </button>
         </div>
       </footer>
 
       <Dialog open={saveOpen} onOpenChange={(o) => !busy && setSaveOpen(o)}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{editId ? "Boulder speichern" : "Boulder benennen"}</DialogTitle>
             <DialogDescription>
@@ -321,40 +324,46 @@ export default function BoulderEditor() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-4">
-            <div className="grid grid-cols-[1fr_6.5rem] gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="boulder-name">Name</Label>
-                <Input id="boulder-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="boulder-grade">Grad (Fb)</Label>
-                <Select value={grade} onValueChange={setGrade}>
-                  <SelectTrigger id="boulder-grade">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64">
+            <div className="ios-list">
+              <Input
+                aria-label="Name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Name des Boulders"
+                required
+                maxLength={80}
+              />
+              <label className="flex items-center justify-between">
+                <span className="shrink-0 pl-4 text-[17px]">Grad (Fb)</span>
+                <span className="relative flex items-center text-primary">
+                  <select
+                    aria-label="Grad"
+                    value={grade}
+                    onChange={(e) => setGrade(e.target.value)}
+                    className="native-select w-auto text-right text-primary"
+                  >
                     {GRADES.map((g) => (
-                      <SelectItem key={g} value={g}>
+                      <option key={g} value={g}>
                         {g}
-                      </SelectItem>
+                      </option>
                     ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                  </select>
+                  <ChevronsUpDown className="pointer-events-none absolute right-3 h-4 w-4" />
+                </span>
+              </label>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="boulder-desc">Beschreibung (optional)</Label>
+            <div className="ios-list">
               <Textarea
-                id="boulder-desc"
+                aria-label="Beschreibung"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="z. B. Sitzstart, Tritte frei, ohne Kante"
+                placeholder="Beschreibung (optional), z. B. Sitzstart, Tritte frei"
                 maxLength={500}
                 rows={3}
               />
             </div>
-            <Button type="submit" className="w-full" disabled={busy || !name.trim()}>
-              {busy ? "Wird gespeichert…" : "Speichern"}
+            <Button type="submit" size="lg" className="w-full" disabled={busy || !name.trim()}>
+              {busy ? "Wird gespeichert…" : "Sichern"}
             </Button>
           </form>
         </DialogContent>

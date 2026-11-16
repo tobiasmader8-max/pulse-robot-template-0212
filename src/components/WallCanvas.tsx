@@ -167,7 +167,7 @@ export default function WallCanvas({
   const zi = ZOOMS.indexOf(zoom);
 
   return (
-    <div ref={wrapRef} className={cn("relative w-full overflow-hidden bg-black/40", fill && "h-full", className)}>
+    <div ref={wrapRef} className={cn("relative w-full overflow-hidden bg-black", fill && "h-full", className)}>
       <div className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
         {box.w > 0 && (
           <div className="relative m-auto shrink-0" style={{ width: innerW, height: innerH }}>
@@ -196,27 +196,25 @@ export default function WallCanvas({
         )}
       </div>
 
-      <div className="absolute bottom-2 right-2 flex overflow-hidden rounded-lg border bg-background/90 shadow-lg backdrop-blur">
+      <div className="material absolute bottom-2.5 right-2.5 flex items-center overflow-hidden rounded-full shadow-[0_2px_10px_rgba(0,0,0,0.18)]">
         <button
           type="button"
           aria-label="Herauszoomen"
           disabled={zi <= 0}
           onClick={() => setZoom(ZOOMS[zi - 1])}
-          className="p-2.5 disabled:opacity-30"
+          className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
-          <Minus className="h-4 w-4" />
+          <Minus className="h-4 w-4" strokeWidth={2.5} />
         </button>
-        <span className="tabular flex w-10 items-center justify-center border-x text-xs text-muted-foreground">
-          {zoom}×
-        </span>
+        <span className="h-4 w-px bg-border" />
         <button
           type="button"
           aria-label="Hineinzoomen"
           disabled={zi >= ZOOMS.length - 1}
           onClick={() => setZoom(ZOOMS[zi + 1])}
-          className="p-2.5 disabled:opacity-30"
+          className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="h-4 w-4" strokeWidth={2.5} />
         </button>
       </div>
     </div>

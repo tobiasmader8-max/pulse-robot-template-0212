@@ -14,6 +14,7 @@ export interface Wall {
   id: string;
   name: string;
   image_url: string;
+  thumb_url: string;
   width: number;
   height: number;
   created_by: string;
@@ -74,16 +75,15 @@ export interface AscentInput {
 }
 
 export interface Api {
-  mode: "supabase" | "local";
   getUser(): Promise<ApiUser | null>;
   onAuthChange(cb: (user: ApiUser | null) => void): () => void;
   signIn(email: string, password: string): Promise<void>;
-  signUp(email: string, password: string, username: string): Promise<{ confirmEmail: boolean }>;
+  signUp(email: string, password: string, username: string): Promise<void>;
   signOut(): Promise<void>;
 
   listWalls(): Promise<Wall[]>;
   getWall(id: string): Promise<Wall>;
-  createWall(input: { name: string; image: Blob; width: number; height: number }): Promise<Wall>;
+  createWall(input: { name: string; image: Blob; thumb: Blob; width: number; height: number }): Promise<Wall>;
   deleteWall(id: string): Promise<void>;
 
   listBoulders(wallId: string): Promise<Boulder[]>;

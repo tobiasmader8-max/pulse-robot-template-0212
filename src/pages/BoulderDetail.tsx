@@ -1,24 +1,31 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { STYLE_LABEL, errorMessage, formatDate, today } from "@/lib/holds";
+import { errorMessage, formatDate, today } from "@/lib/holds";
 import type { AscentStyle } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { NavRow } from "@/components/AppLayout";
 import ConfirmDelete from "@/components/ConfirmDelete";
-import Legend, { GradeBadge } from "@/components/Legend";
+import Legend, { ErrorNote, GradeBadge, StyleTag } from "@/components/Legend";
+import Segmented from "@/components/Segmented";
 import Spinner from "@/components/Spinner";
 import WallCanvas from "@/components/WallCanvas";
 
-const STYLES: AscentStyle[] = ["flash", "top", "project"];
+const STYLE_OPTIONS: { value: AscentStyle; label: string }[] = [
+  { value: "flash", label: "Flash" },
+  { value: "top", label: "Top" },
+  { value: "project", label: "Projekt" },
+];
+
+const ROW = "flex items-center justify-between";
+const ROW_LABEL = "shrink-0 pl-4 text-[17px]";
 
 function LogDialog({
   boulderId,
@@ -52,7 +59,7 @@ function LogDialog({
         queryClient.invalidateQueries({ queryKey: ["my-ascents"] }),
         queryClient.invalidateQueries({ queryKey: ["boulders"] }),
       ]);
-      toast.success(style === "project" ? "Versuch geloggt." : "Begehung geloggt. Stark!");
+      toast.success(style === "project" ? "Versuch geloggt" : "Begehung geloggt");
       setNotes("");
       setAttempts("");
       onOpenChange(false);
@@ -65,38 +72,33 @@ function LogDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Begehung loggen</DialogTitle>
           <DialogDescription>Der Eintrag landet in deinem Logbuch und ist für andere sichtbar.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Art der Begehung">
-            {STYLES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="radio"
-                aria-checked={style === s}
-                onClick={() => setStyle(s)}
-                className={cn(
-                  "h-11 rounded-lg border text-sm font-medium transition-colors",
-                  style === s ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground",
-                )}
-              >
-                {STYLE_LABEL[s]}
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="log-date">Datum</Label>
-              <Input id="log-date" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} required />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="log-attempts">Versuche</Label>
+          <Segmented
+            label="Art der Begehung"
+            value={style}
+            onChange={(v) => setStyle(v)}
+            options={STYLE_OPTIONS}
+          />
+          <div className="ios-list">
+            <label className={ROW}>
+              <span className={ROW_LABEL}>Datum</span>
               <Input
-                id="log-attempts"
+                type="date"
+                value={date}
+                max={today()}
+                onChange={(e) => setDate(e.target.value)}
+                required
+                className="w-auto text-right text-primary"
+              />
+            </label>
+            <label className={ROW}>
+              <span className={ROW_LABEL}>Versuche</span>
+              <Input
                 type="number"
                 inputMode="numeric"
                 min={1}
@@ -104,15 +106,22 @@ function LogDialog({
                 value={style === "flash" ? "1" : attempts}
                 disabled={style === "flash"}
                 onChange={(e) => setAttempts(e.target.value)}
-                placeholder="optional"
+                placeholder="Optional"
+                className="w-32 text-right"
               />
-            </div>
+            </label>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="log-notes">Notiz (optional)</Label>
-            <Textarea id="log-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} rows={2} />
+          <div className="ios-list">
+            <Textarea
+              aria-label="Notiz"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Notiz (optional)"
+              maxLength={500}
+              rows={3}
+            />
           </div>
-          <Button type="submit" className="w-full" disabled={busy}>
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? "Wird gespeichert…" : "Loggen"}
           </Button>
         </form>
@@ -136,7 +145,12 @@ export default function BoulderDetail() {
   if (boulder.isLoading || wall.isLoading) return <Spinner />;
   const loadError = boulder.error ?? wall.error;
   if (loadError || !boulder.data || !wall.data) {
-    return <p className="text-sm text-red-300">{errorMessage(loadError ?? "Boulder nicht gefunden.")}</p>;
+    return (
+      <>
+        <NavRow to="/" label="Wände" />
+        <ErrorNote>{errorMessage(loadError ?? "Boulder nicht gefunden.")}</ErrorNote>
+      </>
+    );
   }
   const b = boulder.data;
   const w = wall.data;
@@ -146,7 +160,6 @@ export default function BoulderDetail() {
     try {
       await api.deleteBoulder(b.id);
       await queryClient.invalidateQueries();
-      toast.success("Boulder gelöscht.");
       navigate(`/wall/${w.id}`, { replace: true });
     } catch (err) {
       toast.error(errorMessage(err));
@@ -168,27 +181,12 @@ export default function BoulderDetail() {
 
   return (
     <>
-      <Link
-        to={`/wall/${w.id}`}
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ChevronLeft className="h-4 w-4" />
-        {w.name}
-      </Link>
-
-      <div className="mt-2 flex items-start gap-3">
-        <GradeBadge grade={b.grade} className="mt-0.5" />
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words text-2xl font-bold leading-tight">{b.name}</h1>
-          <p className="text-sm text-muted-foreground">
-            von {b.creator_name} · {formatDate(b.created_at)}
-          </p>
-        </div>
+      <NavRow to={`/wall/${w.id}`} label={w.name}>
         {own && (
-          <div className="flex shrink-0 gap-2">
+          <>
             <Button asChild variant="outline" size="icon" aria-label="Boulder bearbeiten">
               <Link to={`/boulder/${b.id}/edit`}>
-                <Pencil className="h-4 w-4" />
+                <Pencil />
               </Link>
             </Button>
             <ConfirmDelete
@@ -197,65 +195,72 @@ export default function BoulderDetail() {
               onConfirm={remove}
             >
               <Button variant="outline" size="icon" aria-label="Boulder löschen">
-                <Trash2 className="h-4 w-4" />
+                <Trash2 />
               </Button>
             </ConfirmDelete>
-          </div>
+          </>
         )}
+      </NavRow>
+
+      <div className="mt-1 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="title-large break-words">{b.name}</h1>
+          <p className="mt-1 text-[15px] text-muted-foreground">
+            von {b.creator_name} · {formatDate(b.created_at)}
+          </p>
+        </div>
+        <GradeBadge grade={b.grade} className="mt-1 h-11 min-w-[3.4rem] rounded-xl text-[19px]" />
       </div>
 
-      <WallCanvas imageUrl={w.image_url} width={w.width} height={w.height} holds={b.holds} className="mt-4 rounded-xl border" />
+      <WallCanvas imageUrl={w.image_url} width={w.width} height={w.height} holds={b.holds} className="mt-4 rounded-2xl" />
       <div className="mt-3">
         <Legend holds={b.holds} />
       </div>
-      {b.description && <p className="mt-4 whitespace-pre-line text-sm">{b.description}</p>}
+      {b.description && <p className="mt-4 whitespace-pre-line rounded-xl bg-card px-4 py-3 text-[15px]">{b.description}</p>}
 
       <Button className="mt-5 w-full sm:w-auto" size="lg" onClick={() => setLogOpen(true)}>
         Begehung loggen
       </Button>
 
-      <h2 className="mt-8 text-lg font-semibold">
-        Begehungen <span className="tabular text-muted-foreground">{ascents.data?.length ?? ""}</span>
+      <h2 className="section-label mt-8">
+        Begehungen{ascents.data?.length ? ` (${ascents.data.length})` : ""}
       </h2>
       {ascents.isLoading && <Spinner />}
       {ascents.data?.length === 0 && (
-        <p className="mt-2 text-sm text-muted-foreground">Noch niemand hat diesen Boulder geloggt. Hol dir die Erstbegehung!</p>
+        <p className="mt-1.5 rounded-xl bg-card px-4 py-3 text-[15px] text-muted-foreground">
+          Noch niemand hat diesen Boulder geloggt. Hol dir die Erstbegehung!
+        </p>
       )}
-      <ul className="mt-3 divide-y rounded-xl border bg-card empty:hidden">
-        {ascents.data?.map((a) => (
-          <li key={a.id} className="flex items-start gap-3 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm">
-                <span className="font-medium">{a.user_name}</span>{" "}
-                <span
-                  className={cn(
-                    "ml-1 rounded px-1.5 py-0.5 text-xs font-medium",
-                    a.style === "flash" && "bg-yellow-400/15 text-yellow-300",
-                    a.style === "top" && "bg-green-500/15 text-green-400",
-                    a.style === "project" && "bg-secondary text-muted-foreground",
-                  )}
+      {!!ascents.data?.length && (
+        <ul className="ios-list mt-1.5">
+          {ascents.data.map((a) => (
+            <li key={a.id} className="flex items-start gap-3 py-2.5 pl-4 pr-2">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-2 text-[17px]">
+                  <span className="truncate">{a.user_name}</span>
+                  <StyleTag style={a.style} />
+                </p>
+                <p className="text-[13px] text-muted-foreground">
+                  {formatDate(a.climbed_at)}
+                  {a.attempts ? ` · ${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}` : ""}
+                </p>
+                {a.notes && <p className="mt-1 whitespace-pre-line break-words text-[15px]">{a.notes}</p>}
+              </div>
+              {a.user_id === user?.id ? (
+                <button
+                  onClick={() => removeAscent(a.id)}
+                  aria-label="Eintrag löschen"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-secondary"
                 >
-                  {STYLE_LABEL[a.style]}
-                </span>
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {formatDate(a.climbed_at)}
-                {a.attempts ? ` · ${a.attempts} ${a.attempts === 1 ? "Versuch" : "Versuche"}` : ""}
-              </p>
-              {a.notes && <p className="mt-1 whitespace-pre-line break-words text-sm">{a.notes}</p>}
-            </div>
-            {a.user_id === user?.id && (
-              <button
-                onClick={() => removeAscent(a.id)}
-                aria-label="Eintrag löschen"
-                className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-foreground"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+                  <Trash2 className="h-[18px] w-[18px]" />
+                </button>
+              ) : (
+                <span className="w-2" />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <LogDialog boulderId={b.id} open={logOpen} onOpenChange={setLogOpen} />
     </>

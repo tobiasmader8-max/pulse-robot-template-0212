@@ -12,6 +12,7 @@ const WallDetail = lazy(() => import("./pages/WallDetail"));
 const BoulderDetail = lazy(() => import("./pages/BoulderDetail"));
 const BoulderEditor = lazy(() => import("./pages/BoulderEditor"));
 const Logbook = lazy(() => import("./pages/Logbook"));
+const Profile = lazy(() => import("./pages/Profile"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient({
@@ -31,7 +32,7 @@ function Protected() {
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <Toaster theme="dark" position="top-center" richColors duration={2200} />
+      <Toaster />
       <BrowserRouter>
         <Suspense fallback={<Spinner full />}>
           <Routes>
@@ -42,6 +43,7 @@ const App = () => (
                 <Route path="/wall/:wallId" element={<WallDetail />} />
                 <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
                 <Route path="/logbook" element={<Logbook />} />
+                <Route path="/profile" element={<Profile />} />
               </Route>
               <Route path="/wall/:wallId/new" element={<BoulderEditor />} />
               <Route path="/boulder/:boulderId/edit" element={<BoulderEditor />} />

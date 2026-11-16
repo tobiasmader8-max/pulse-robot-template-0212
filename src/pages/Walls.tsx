@@ -1,15 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ImagePlus, Upload } from "lucide-react";
+import { Camera, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/holds";
-import { compressImage } from "@/lib/image";
+import { prepareImage } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ErrorNote } from "@/components/Legend";
 import Spinner from "@/components/Spinner";
 
 function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -39,8 +39,7 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     if (!file) return;
     setBusy(true);
     try {
-      const { blob, width, height } = await compressImage(file);
-      const wall = await api.createWall({ name: name.trim(), image: blob, width, height });
+      const wall = await api.createWall({ name: name.trim(), ...(await prepareImage(file)) });
       await queryClient.invalidateQueries({ queryKey: ["walls"] });
       onOpenChange(false);
       navigate(`/wall/${wall.id}`);
@@ -53,35 +52,24 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle>Wand hochladen</DialogTitle>
+          <DialogTitle>Neue Wand</DialogTitle>
           <DialogDescription>
             Fotografiere die Wand möglichst frontal und vollständig. Das Foto wird vor dem Upload automatisch
             verkleinert.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="wall-name">Name der Wand</Label>
-            <Input
-              id="wall-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="z. B. Spraywall Keller"
-              required
-              maxLength={80}
-            />
-          </div>
           <label
             htmlFor="wall-file"
-            className="flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
+            className="flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl bg-card text-primary active:opacity-70"
           >
             {preview ? (
               <img src={preview} alt="Vorschau des gewählten Fotos" className="max-h-64 w-full object-contain" />
             ) : (
-              <span className="flex flex-col items-center gap-2 py-10">
-                <ImagePlus className="h-7 w-7" />
+              <span className="flex flex-col items-center gap-2 py-10 text-[17px]">
+                <Camera className="h-8 w-8" strokeWidth={1.6} />
                 Foto auswählen oder aufnehmen
               </span>
             )}
@@ -93,7 +81,17 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
           </label>
-          <Button type="submit" className="w-full" disabled={busy || !file || !name.trim()}>
+          <div className="ios-list">
+            <Input
+              aria-label="Name der Wand"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name, z. B. Spraywall Keller"
+              required
+              maxLength={80}
+            />
+          </div>
+          <Button type="submit" size="lg" className="w-full" disabled={busy || !file || !name.trim()}>
             {busy ? "Wird hochgeladen…" : "Hochladen"}
           </Button>
         </form>
@@ -108,25 +106,30 @@ export default function Walls() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Wände</h1>
-        <Button onClick={() => setOpen(true)}>
-          <Upload className="h-4 w-4" />
-          Wand hochladen
+      <div className="flex items-end justify-between gap-3">
+        <h1 className="title-large">Wände</h1>
+        <Button size="sm" onClick={() => setOpen(true)} className="mb-1">
+          <Plus strokeWidth={2.6} />
+          Neue Wand
         </Button>
       </div>
 
       {isLoading && <Spinner />}
-      {error && <p className="mt-8 text-sm text-red-300">{errorMessage(error)}</p>}
+      {error && (
+        <div className="mt-5">
+          <ErrorNote>{errorMessage(error)}</ErrorNote>
+        </div>
+      )}
 
       {walls?.length === 0 && (
-        <div className="mt-10 rounded-xl border border-dashed px-6 py-14 text-center">
-          <ImagePlus className="mx-auto h-8 w-8 text-muted-foreground" />
-          <h2 className="mt-3 font-semibold">Noch keine Wand vorhanden</h2>
-          <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-            Lade ein Foto deiner Spraywall hoch – danach kannst du darauf Boulder definieren.
+        <div className="mt-16 flex flex-col items-center px-6 text-center">
+          <Camera className="h-12 w-12 text-muted-foreground" strokeWidth={1.4} />
+          <h2 className="mt-4 text-[22px] font-bold">Noch keine Wand</h2>
+          <p className="mt-1 max-w-[18rem] text-[15px] text-muted-foreground">
+            Lade ein Foto deiner Spraywall hoch. Du kannst beliebig viele Wände anlegen und darauf Boulder
+            definieren.
           </p>
-          <Button className="mt-5" onClick={() => setOpen(true)}>
+          <Button className="mt-6" onClick={() => setOpen(true)}>
             Erste Wand hochladen
           </Button>
         </div>
@@ -137,18 +140,18 @@ export default function Walls() {
           <li key={wall.id}>
             <Link
               to={`/wall/${wall.id}`}
-              className="group block overflow-hidden rounded-xl border bg-card transition-colors hover:border-primary/60"
+              className="block overflow-hidden rounded-2xl bg-card transition-transform duration-200 active:scale-[0.98]"
             >
               <img
-                src={wall.image_url}
+                src={wall.thumb_url}
                 alt=""
                 loading="lazy"
                 decoding="async"
-                className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                className="aspect-[4/3] w-full bg-secondary object-cover"
               />
-              <div className="p-3">
-                <h2 className="truncate font-semibold">{wall.name}</h2>
-                <p className="text-sm text-muted-foreground">
+              <div className="px-4 py-3">
+                <h2 className="truncate text-[17px] font-semibold">{wall.name}</h2>
+                <p className="truncate text-[13px] text-muted-foreground">
                   {wall.boulder_count} Boulder · von {wall.creator_name}
                 </p>
               </div>

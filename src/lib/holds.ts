@@ -1,10 +1,10 @@
 import type { AscentStyle, HoldType } from "./types";
 
 export const HOLD_TYPES: { type: HoldType; label: string; color: string; text: string }[] = [
-  { type: "start", label: "Start", color: "#22c55e", text: "#04130a" },
-  { type: "hold", label: "Griff", color: "#3b82f6", text: "#ffffff" },
-  { type: "foot", label: "Tritt", color: "#facc15", text: "#1a1500" },
-  { type: "top", label: "Top", color: "#ef4444", text: "#ffffff" },
+  { type: "start", label: "Start", color: "#34C759", text: "#04130a" },
+  { type: "hold", label: "Griff", color: "#0A84FF", text: "#ffffff" },
+  { type: "foot", label: "Tritt", color: "#FFCC00", text: "#1a1500" },
+  { type: "top", label: "Top", color: "#FF3B30", text: "#ffffff" },
 ];
 
 export const HOLD_META = Object.fromEntries(HOLD_TYPES.map((h) => [h.type, h])) as Record<
