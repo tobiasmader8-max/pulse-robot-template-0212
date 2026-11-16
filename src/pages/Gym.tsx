@@ -109,6 +109,15 @@ export default function Gym() {
   const [open, setOpen] = useState(false);
   const gym = useQuery({ queryKey: ["gym", gymId], queryFn: () => api.getGym(gymId) });
   const walls = useQuery({ queryKey: ["walls", gymId], queryFn: () => api.listWalls(gymId) });
+  const queryClient = useQueryClient();
+
+  // Load each wall's boulders ahead of the tap.
+  useEffect(() => {
+    walls.data?.slice(0, 8).forEach((wall) => {
+      queryClient.setQueryData(["wall", wall.id], (old: unknown) => old ?? wall);
+      queryClient.prefetchQuery({ queryKey: ["boulders", wall.id], queryFn: () => api.listBoulders(wall.id) });
+    });
+  }, [walls.data, queryClient]);
 
   if (gym.isLoading) return <Spinner />;
   if (gym.error || !gym.data) {

@@ -182,6 +182,12 @@ export default function WallDetail() {
   const boulders = useQuery({ queryKey: ["boulders", wallId], queryFn: () => api.listBoulders(wallId) });
   const mine = useQuery({ queryKey: ["my-ascents"], queryFn: () => api.listMyAscents() });
 
+  // Warm the browser cache with the wall photo before a boulder is opened.
+  const imageUrl = wall.data?.image_url;
+  useEffect(() => {
+    if (imageUrl) new Image().src = imageUrl;
+  }, [imageUrl]);
+
   const sent = useMemo(
     () => new Set(mine.data?.filter((a) => a.style !== "project").map((a) => a.boulder_id)),
     [mine.data],

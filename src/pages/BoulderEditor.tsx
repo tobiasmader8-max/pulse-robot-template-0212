@@ -192,6 +192,7 @@ export default function BoulderEditor() {
       <div className="relative min-h-0 flex-1">
         <WallCanvas
           imageUrl={w.image_url}
+            placeholderUrl={w.thumb_url}
           width={w.width}
           height={w.height}
           holds={holds}

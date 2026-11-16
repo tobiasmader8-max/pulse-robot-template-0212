@@ -29,6 +29,13 @@ export async function verifyPassword(password: string, stored: string) {
   return candidate.length === hash.length && timingSafeEqual(candidate, hash);
 }
 
+/**
+ * Sessions seen by this warm function instance. Saves one database round trip on
+ * most requests; entries are short-lived so sign-outs and role changes apply quickly.
+ */
+const SESSION_CACHE_MS = 30_000;
+const sessionCache = new Map<string, { user: User; until: number }>();
+
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export async function startSession(context: Context, userId: string) {
@@ -49,18 +56,28 @@ export async function startSession(context: Context, userId: string) {
 
 export async function endSession(context: Context) {
   const token = context.cookies.get(COOKIE);
-  if (token) await sql()`DELETE FROM sessions WHERE token_hash = ${tokenHash(token)}`;
+  if (token) {
+    sessionCache.delete(tokenHash(token));
+    await sql()`DELETE FROM sessions WHERE token_hash = ${tokenHash(token)}`;
+  }
   context.cookies.delete({ name: COOKIE, path: "/" });
 }
 
 export async function currentUser(context: Context): Promise<User | null> {
   const token = context.cookies.get(COOKIE);
   if (!token) return null;
+  const hash = tokenHash(token);
+  const cached = sessionCache.get(hash);
+  if (cached && cached.until > Date.now()) return cached.user;
   const rows = await sql()<User>`
     SELECT u.id, u.email, u.username, u.is_admin
     FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ${tokenHash(token)} AND s.expires_at > now()`;
-  return rows[0] ?? null;
+    WHERE s.token_hash = ${hash} AND s.expires_at > now()`;
+  const user = rows[0] ?? null;
+  if (sessionCache.size > 500) sessionCache.clear();
+  if (user) sessionCache.set(hash, { user, until: Date.now() + SESSION_CACHE_MS });
+  else sessionCache.delete(hash);
+  return user;
 }
 
 export async function requireUser(context: Context) {

@@ -78,7 +78,16 @@ function NewGymDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
 
 export default function Gyms() {
   const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
   const { data: gyms, isLoading, error } = useQuery({ queryKey: ["gyms"], queryFn: () => api.listGyms() });
+
+  // Load the walls of the first gyms ahead of the tap.
+  useEffect(() => {
+    gyms?.slice(0, 5).forEach((gym) => {
+      queryClient.prefetchQuery({ queryKey: ["walls", gym.id], queryFn: () => api.listWalls(gym.id) });
+      queryClient.setQueryData(["gym", gym.id], (old: unknown) => old ?? gym);
+    });
+  }, [gyms, queryClient]);
 
   return (
     <>

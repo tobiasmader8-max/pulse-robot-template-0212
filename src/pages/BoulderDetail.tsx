@@ -240,7 +240,11 @@ export default function BoulderDetail() {
 
   const boulder = useQuery({
     queryKey: ["boulder", boulderId],
-    queryFn: () => api.getBoulder(boulderId),
+    queryFn: async () => {
+      const { boulder: fresh, wall: freshWall } = await api.getBoulderPage(boulderId);
+      queryClient.setQueryData(["wall", freshWall.id], freshWall);
+      return fresh;
+    },
     // Show the boulder instantly from any list that already holds it.
     placeholderData: () =>
       [
@@ -403,7 +407,8 @@ export default function BoulderDetail() {
         </div>
 
         <div className="min-h-0 flex-1">
-          <WallCanvas imageUrl={w.image_url} width={w.width} height={w.height} holds={b.holds} fill className="bg-transparent" />
+          <WallCanvas imageUrl={w.image_url}
+            placeholderUrl={w.thumb_url} width={w.width} height={w.height} holds={b.holds} fill className="bg-transparent" />
         </div>
       </div>
 

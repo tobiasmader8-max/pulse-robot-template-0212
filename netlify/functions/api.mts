@@ -241,7 +241,12 @@ async function boulders(req: Request, user: User, id?: string, sub?: string) {
       }
       return json({ ok: true });
     }
-    if (!sub && req.method === "GET") return json(one(await selectBoulders(user.id, { id }), "Boulder"));
+    if (!sub && req.method === "GET") {
+      const boulder = one(await selectBoulders(user.id, { id }), "Boulder") as Owned & { wall_id: string };
+      // The boulder page needs its wall too; sending both saves the client a second request.
+      if (new URL(req.url).searchParams.get("with") !== "wall") return json(boulder);
+      return json({ boulder, wall: one(await selectWalls(boulder.wall_id, null), "Wand") });
+    }
     if (!sub && req.method === "PUT") {
       const b = parseBoulder(await body(req));
       const rows = await sql()`

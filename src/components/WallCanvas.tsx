@@ -11,6 +11,8 @@ interface Point {
 
 interface Props {
   imageUrl: string;
+  /** Small preview shown until the full photo has loaded. */
+  placeholderUrl?: string;
   width: number;
   height: number;
   holds: Hold[];
@@ -85,6 +87,7 @@ const HoldRing = memo(function HoldRing({
 
 export default function WallCanvas({
   imageUrl,
+  placeholderUrl,
   width,
   height,
   holds,
@@ -244,12 +247,17 @@ export default function WallCanvas({
     >
       <div ref={scrollerRef} className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
         {box.w > 0 && (
-          <div ref={innerRef} className="relative m-auto shrink-0" style={{ width: innerW, height: innerH }}>
+          <div
+            ref={innerRef}
+            className="relative m-auto shrink-0 bg-cover"
+            style={{ width: innerW, height: innerH, backgroundImage: placeholderUrl ? `url("${placeholderUrl}")` : undefined }}
+          >
             <img
               src={imageUrl}
               alt="Foto der Boulderwand"
               draggable={false}
               decoding="async"
+              fetchPriority="high"
               className="block h-full w-full select-none"
             />
             <svg

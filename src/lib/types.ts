@@ -132,6 +132,8 @@ export interface Api {
 
   listBoulders(wallId: string): Promise<Boulder[]>;
   getBoulder(id: string): Promise<Boulder>;
+  /** Boulder together with its wall, in one request. */
+  getBoulderPage(id: string): Promise<{ boulder: Boulder; wall: Wall }>;
   saveBoulder(input: BoulderInput): Promise<Boulder>;
   deleteBoulder(id: string): Promise<void>;
 

@@ -76,6 +76,7 @@ export const api: Api = {
 
   listBoulders: (wallId) => request<Boulder[]>(`/api/walls/${wallId}/boulders`),
   getBoulder: (id) => request<Boulder>(`/api/boulders/${id}`),
+  getBoulderPage: (id) => request<{ boulder: Boulder; wall: Wall }>(`/api/boulders/${id}?with=wall`),
   saveBoulder: ({ id, ...fields }) =>
     id ? request<Boulder>(`/api/boulders/${id}`, send("PUT", fields)) : request<Boulder>("/api/boulders", send("POST", fields)),
   async deleteBoulder(id) {
