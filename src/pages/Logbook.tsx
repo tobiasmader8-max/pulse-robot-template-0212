@@ -87,7 +87,7 @@ export default function Logbook() {
             Öffne einen Boulder und tippe auf „Begehung loggen“.
           </p>
           <Button asChild className="mt-6">
-            <Link to="/">Zu den Wänden</Link>
+            <Link to="/">Zu den Hallen</Link>
           </Button>
         </div>
       )}

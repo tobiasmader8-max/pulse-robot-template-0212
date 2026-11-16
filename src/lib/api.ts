@@ -1,4 +1,4 @@
-import type { Api, ApiUser, Ascent, Boulder, Wall } from "./types";
+import type { AdminUser, Api, ApiUser, Ascent, Boulder, Gym, Playlist, Wall } from "./types";
 
 const listeners = new Set<(user: ApiUser | null) => void>();
 const notify = (user: ApiUser | null) => listeners.forEach((cb) => cb(user));
@@ -57,11 +57,18 @@ export const api: Api = {
     notify(null);
   },
 
-  listWalls: () => request<Wall[]>("/api/walls"),
+  listGyms: () => request<Gym[]>("/api/gyms"),
+  getGym: (id) => request<Gym>(`/api/gyms/${id}`),
+  createGym: (input) => request<Gym>("/api/gyms", send("POST", input)),
+  async deleteGym(id) {
+    await request(`/api/gyms/${id}`, send("DELETE"));
+  },
+
+  listWalls: (gymId) => request<Wall[]>(`/api/gyms/${gymId}/walls`),
   getWall: (id) => request<Wall>(`/api/walls/${id}`),
-  async createWall({ name, image, thumb, width, height }) {
+  async createWall({ image, thumb, ...fields }) {
     const [imageData, thumbData] = await Promise.all([base64(image), base64(thumb)]);
-    return request<Wall>("/api/walls", send("POST", { name, width, height, image: imageData, thumb: thumbData }));
+    return request<Wall>("/api/walls", send("POST", { ...fields, image: imageData, thumb: thumbData }));
   },
   async deleteWall(id) {
     await request(`/api/walls/${id}`, send("DELETE"));
@@ -82,5 +89,27 @@ export const api: Api = {
   },
   async deleteAscent(id) {
     await request(`/api/ascents/${id}`, send("DELETE"));
+  },
+
+  async setLiked(boulderId, liked) {
+    await request(`/api/boulders/${boulderId}/like`, send(liked ? "PUT" : "DELETE"));
+  },
+  listLiked: () => request<Boulder[]>("/api/likes"),
+  listPlaylists: (boulderId) => request<Playlist[]>(`/api/playlists${boulderId ? `?boulder=${boulderId}` : ""}`),
+  getPlaylist: (id) => request<Playlist & { boulders: Boulder[] }>(`/api/playlists/${id}`),
+  createPlaylist: (name) => request<Playlist>("/api/playlists", send("POST", { name })),
+  async deletePlaylist(id) {
+    await request(`/api/playlists/${id}`, send("DELETE"));
+  },
+  async setInPlaylist(playlistId, boulderId, included) {
+    await request(`/api/playlists/${playlistId}/items/${boulderId}`, send(included ? "PUT" : "DELETE"));
+  },
+
+  adminOverview: () => request<{ users: AdminUser[]; gyms: Gym[]; boulders: Boulder[] }>("/api/admin/overview"),
+  async adminDeleteUser(id) {
+    await request(`/api/admin/users/${id}`, send("DELETE"));
+  },
+  async adminSetAdmin(id, isAdmin) {
+    await request(`/api/admin/users/${id}`, send("PUT", { is_admin: isAdmin }));
   },
 };

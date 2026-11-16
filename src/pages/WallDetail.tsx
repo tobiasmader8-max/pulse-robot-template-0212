@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Plus, Search, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate, gradeIndex } from "@/lib/holds";
@@ -9,7 +9,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { NavRow } from "@/components/AppLayout";
 import ConfirmDelete from "@/components/ConfirmDelete";
-import { ErrorNote, GradeBadge } from "@/components/Legend";
+import BoulderRow, { LIST_INSET } from "@/components/BoulderRow";
+import { ErrorNote } from "@/components/Legend";
 import Segmented from "@/components/Segmented";
 import Spinner from "@/components/Spinner";
 import WallCanvas from "@/components/WallCanvas";
@@ -47,7 +48,7 @@ export default function WallDetail() {
     );
     if (sort === "hard") items.sort((a, b) => gradeIndex(b.grade) - gradeIndex(a.grade));
     if (sort === "easy") items.sort((a, b) => gradeIndex(a.grade) - gradeIndex(b.grade));
-    if (sort === "popular") items.sort((a, b) => b.ascent_count - a.ascent_count);
+    if (sort === "popular") items.sort((a, b) => b.like_count + b.ascent_count - (a.like_count + a.ascent_count));
     return items;
   }, [boulders.data, search, sort]);
 
@@ -55,7 +56,7 @@ export default function WallDetail() {
   if (wall.error || !wall.data) {
     return (
       <>
-        <NavRow to="/" label="Wände" />
+        <NavRow to="/" label="Hallen" />
         <ErrorNote>{errorMessage(wall.error ?? "Wand nicht gefunden.")}</ErrorNote>
       </>
     );
@@ -67,7 +68,7 @@ export default function WallDetail() {
     try {
       await api.deleteWall(w.id);
       await queryClient.invalidateQueries();
-      navigate("/", { replace: true });
+      navigate(`/gym/${w.gym_id}`, { replace: true });
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -75,8 +76,8 @@ export default function WallDetail() {
 
   return (
     <>
-      <NavRow to="/" label="Wände">
-        {w.created_by === user?.id && (
+      <NavRow to={`/gym/${w.gym_id}`} label={w.gym_name}>
+        {(w.created_by === user?.id || user?.is_admin) && (
           <ConfirmDelete
             title="Wand löschen?"
             description="Das Foto, alle Boulder dieser Wand und deren Begehungen werden endgültig gelöscht."
@@ -142,29 +143,9 @@ export default function WallDetail() {
       )}
 
       {list.length > 0 && (
-        <ul className="ios-list mt-4" style={{ "--separator-inset": "4.65rem" } as React.CSSProperties}>
+        <ul className="ios-list mt-4" style={LIST_INSET}>
           {list.map((b) => (
-            <li key={b.id}>
-              <Link to={`/boulder/${b.id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-2 active:bg-secondary">
-                <GradeBadge grade={b.grade} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[17px]">{b.name}</p>
-                  <p className="truncate text-[13px] text-muted-foreground">
-                    {b.creator_name} · {b.holds.length} Griffe · {b.ascent_count}{" "}
-                    {b.ascent_count === 1 ? "Begehung" : "Begehungen"}
-                  </p>
-                </div>
-                {sent.has(b.id) && (
-                  <span
-                    className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-[#34C759] text-white"
-                    title="Von dir geklettert"
-                  >
-                    <Check className="h-3.5 w-3.5" strokeWidth={3.5} aria-label="Von dir geklettert" />
-                  </span>
-                )}
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" strokeWidth={2.5} />
-              </Link>
-            </li>
+            <BoulderRow key={b.id} boulder={b} sent={sent.has(b.id)} />
           ))}
         </ul>
       )}

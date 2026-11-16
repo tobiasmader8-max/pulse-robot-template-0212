@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Plus } from "lucide-react";
+import { Camera, ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/holds";
@@ -9,10 +9,11 @@ import { prepareImage } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { NavRow } from "@/components/AppLayout";
 import { ErrorNote } from "@/components/Legend";
 import Spinner from "@/components/Spinner";
 
-function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function UploadDialog({ gymId, open, onOpenChange }: { gymId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -39,8 +40,11 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     if (!file) return;
     setBusy(true);
     try {
-      const wall = await api.createWall({ name: name.trim(), ...(await prepareImage(file)) });
-      await queryClient.invalidateQueries({ queryKey: ["walls"] });
+      const wall = await api.createWall({ gym_id: gymId, name: name.trim(), ...(await prepareImage(file)) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["walls", gymId] }),
+        queryClient.invalidateQueries({ queryKey: ["gyms"] }),
+      ]);
       onOpenChange(false);
       navigate(`/wall/${wall.id}`);
     } catch (err) {
@@ -100,34 +104,47 @@ function UploadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
   );
 }
 
-export default function Walls() {
+export default function Gym() {
+  const { gymId = "" } = useParams();
   const [open, setOpen] = useState(false);
-  const { data: walls, isLoading, error } = useQuery({ queryKey: ["walls"], queryFn: () => api.listWalls() });
+  const gym = useQuery({ queryKey: ["gym", gymId], queryFn: () => api.getGym(gymId) });
+  const walls = useQuery({ queryKey: ["walls", gymId], queryFn: () => api.listWalls(gymId) });
+
+  if (gym.isLoading) return <Spinner />;
+  if (gym.error || !gym.data) {
+    return (
+      <>
+        <NavRow to="/" label="Hallen" />
+        <ErrorNote>{errorMessage(gym.error ?? "Halle nicht gefunden.")}</ErrorNote>
+      </>
+    );
+  }
 
   return (
     <>
-      <div className="flex items-end justify-between gap-3">
-        <h1 className="title-large">Wände</h1>
-        <Button size="sm" onClick={() => setOpen(true)} className="mb-1">
+      <NavRow to="/" label="Hallen">
+        <Button size="sm" onClick={() => setOpen(true)}>
           <Plus strokeWidth={2.6} />
           Neue Wand
         </Button>
-      </div>
+      </NavRow>
 
-      {isLoading && <Spinner />}
-      {error && (
+      <h1 className="title-large mt-1 break-words">{gym.data.name}</h1>
+      {gym.data.location && <p className="mt-1 text-[15px] text-muted-foreground">{gym.data.location}</p>}
+
+      {walls.isLoading && <Spinner />}
+      {walls.error && (
         <div className="mt-5">
-          <ErrorNote>{errorMessage(error)}</ErrorNote>
+          <ErrorNote>{errorMessage(walls.error)}</ErrorNote>
         </div>
       )}
 
-      {walls?.length === 0 && (
-        <div className="mt-16 flex flex-col items-center px-6 text-center">
+      {walls.data?.length === 0 && (
+        <div className="mt-14 flex flex-col items-center px-6 text-center">
           <Camera className="h-12 w-12 text-muted-foreground" strokeWidth={1.4} />
           <h2 className="mt-4 text-[22px] font-bold">Noch keine Wand</h2>
           <p className="mt-1 max-w-[18rem] text-[15px] text-muted-foreground">
-            Lade ein Foto deiner Spraywall hoch. Du kannst beliebig viele Wände anlegen und darauf Boulder
-            definieren.
+            Lade ein Foto einer Wand hoch. Du kannst beliebig viele Wände anlegen und darauf Boulder definieren.
           </p>
           <Button className="mt-6" onClick={() => setOpen(true)}>
             Erste Wand hochladen
@@ -135,32 +152,35 @@ export default function Walls() {
         </div>
       )}
 
-      <ul className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {walls?.map((wall) => (
-          <li key={wall.id}>
-            <Link
-              to={`/wall/${wall.id}`}
-              className="block overflow-hidden rounded-2xl bg-card transition-transform duration-200 active:scale-[0.98]"
-            >
-              <img
-                src={wall.thumb_url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="aspect-[4/3] w-full bg-secondary object-cover"
-              />
-              <div className="px-4 py-3">
-                <h2 className="truncate text-[17px] font-semibold">{wall.name}</h2>
-                <p className="truncate text-[13px] text-muted-foreground">
-                  {wall.boulder_count} Boulder · von {wall.creator_name}
-                </p>
-              </div>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {!!walls.data?.length && (
+        <>
+          <h2 className="section-label mt-7">Wände</h2>
+          <ul className="ios-list mt-1.5">
+            {walls.data.map((wall) => (
+              <li key={wall.id}>
+                <Link to={`/wall/${wall.id}`} className="flex items-center gap-3 py-2 pl-4 pr-3 active:bg-secondary">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[17px] font-semibold">{wall.name}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">
+                      {wall.boulder_count} Boulder · von {wall.creator_name}
+                    </p>
+                  </div>
+                  <img
+                    src={wall.thumb_url}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="h-14 w-[4.75rem] shrink-0 rounded-lg bg-secondary object-cover"
+                  />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" strokeWidth={2.5} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
 
-      <UploadDialog open={open} onOpenChange={setOpen} />
+      <UploadDialog gymId={gymId} open={open} onOpenChange={setOpen} />
     </>
   );
 }

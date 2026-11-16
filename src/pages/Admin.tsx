@@ -1,0 +1,168 @@
+import { useState } from "react";
+import { Navigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/lib/api";
+import { errorMessage, formatDate } from "@/lib/holds";
+import { useAuth } from "@/hooks/useAuth";
+import { NavRow } from "@/components/AppLayout";
+import BoulderRow, { LIST_INSET } from "@/components/BoulderRow";
+import ConfirmDelete from "@/components/ConfirmDelete";
+import { ErrorNote } from "@/components/Legend";
+import Segmented from "@/components/Segmented";
+import Spinner from "@/components/Spinner";
+
+type Tab = "users" | "boulders" | "gyms";
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: "users", label: "Benutzer" },
+  { value: "boulders", label: "Boulder" },
+  { value: "gyms", label: "Hallen" },
+];
+
+function DeleteButton({ label, title, description, onConfirm }: { label: string; title: string; description: string; onConfirm: () => void }) {
+  return (
+    <ConfirmDelete title={title} description={description} onConfirm={onConfirm}>
+      <button
+        aria-label={label}
+        className="text-danger flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-secondary"
+      >
+        <Trash2 className="h-[18px] w-[18px]" />
+      </button>
+    </ConfirmDelete>
+  );
+}
+
+export default function Admin() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<Tab>("users");
+  const overview = useQuery({
+    queryKey: ["admin"],
+    queryFn: () => api.adminOverview(),
+    enabled: !!user?.is_admin,
+  });
+
+  if (!user?.is_admin) return <Navigate to="/profile" replace />;
+
+  const run = async (action: () => Promise<void>, done: string) => {
+    try {
+      await action();
+      await queryClient.invalidateQueries();
+      toast.success(done);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  const data = overview.data;
+
+  return (
+    <>
+      <NavRow to="/profile" label="Profil" />
+      <h1 className="title-large mt-1">Admin</h1>
+
+      <Segmented label="Bereich" className="mt-4" value={tab} onChange={(v) => setTab(v)} options={TABS} />
+
+      {overview.isLoading && <Spinner />}
+      {overview.error && (
+        <div className="mt-5">
+          <ErrorNote>{errorMessage(overview.error)}</ErrorNote>
+        </div>
+      )}
+
+      {data && tab === "users" && (
+        <>
+          <h2 className="section-label mt-6">{data.users.length} Benutzer</h2>
+          <ul className="ios-list mt-1.5">
+            {data.users.map((u) => (
+              <li key={u.id} className="flex min-h-[60px] items-center gap-2 py-2 pl-4 pr-2">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-[17px]">
+                    <span className="truncate">{u.username}</span>
+                    {u.is_admin && <span className="tag bg-primary/[0.14] text-primary">Admin</span>}
+                  </p>
+                  <p className="truncate text-[13px] text-muted-foreground">
+                    {u.email} · seit {formatDate(u.created_at)} · {u.boulder_count} Boulder · {u.ascent_count} Logs
+                  </p>
+                </div>
+                {u.id !== user.id && (
+                  <>
+                    <button
+                      onClick={() =>
+                        run(() => api.adminSetAdmin(u.id, !u.is_admin), u.is_admin ? "Admin-Recht entzogen" : "Zum Admin gemacht")
+                      }
+                      className="shrink-0 px-2 text-[15px] text-primary active:opacity-60"
+                    >
+                      {u.is_admin ? "Admin entziehen" : "Admin geben"}
+                    </button>
+                    <DeleteButton
+                      label={`${u.username} löschen`}
+                      title={`${u.username} löschen?`}
+                      description="Konto, Logbuch, Likes und Playlists werden gelöscht. Wände und Boulder der Person bleiben erhalten."
+                      onConfirm={() => run(() => api.adminDeleteUser(u.id), "Konto gelöscht")}
+                    />
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {data && tab === "boulders" && (
+        <>
+          <h2 className="section-label mt-6">{data.boulders.length} Boulder</h2>
+          {data.boulders.length > 0 && (
+            <ul className="ios-list mt-1.5" style={LIST_INSET}>
+              {data.boulders.map((b) => (
+                <BoulderRow
+                  key={b.id}
+                  boulder={b}
+                  detail={`${b.creator_name} · ${b.gym_name} · ${b.wall_name}`}
+                  action={
+                    <DeleteButton
+                      label={`${b.name} löschen`}
+                      title={`„${b.name}“ löschen?`}
+                      description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
+                      onConfirm={() => run(() => api.deleteBoulder(b.id), "Boulder gelöscht")}
+                    />
+                  }
+                />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+
+      {data && tab === "gyms" && (
+        <>
+          <h2 className="section-label mt-6">{data.gyms.length} Hallen</h2>
+          {data.gyms.length > 0 && (
+            <ul className="ios-list mt-1.5">
+              {data.gyms.map((g) => (
+                <li key={g.id} className="flex min-h-[60px] items-center gap-2 py-2 pl-4 pr-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[17px]">{g.name}</p>
+                    <p className="truncate text-[13px] text-muted-foreground">
+                      {[g.location, `von ${g.creator_name}`, `${g.wall_count} Wände`, `${g.boulder_count} Boulder`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <DeleteButton
+                    label={`${g.name} löschen`}
+                    title={`„${g.name}“ löschen?`}
+                    description={`Die Halle mit ${g.wall_count} Wänden und ${g.boulder_count} Bouldern wird endgültig gelöscht.`}
+                    onConfirm={() => run(() => api.deleteGym(g.id), "Halle gelöscht")}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  );
+}

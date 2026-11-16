@@ -1,11 +1,12 @@
 import { Suspense } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
-import { BookOpen, CircleUserRound, Images } from "lucide-react";
+import { Bookmark, BookOpen, CircleUserRound, Warehouse } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Spinner from "./Spinner";
 
 const NAV = [
-  { to: "/", label: "Wände", icon: Images, end: true },
+  { to: "/", label: "Hallen", icon: Warehouse, end: true },
+  { to: "/saved", label: "Gesichert", icon: Bookmark, end: false },
   { to: "/logbook", label: "Logbuch", icon: BookOpen, end: false },
   { to: "/profile", label: "Profil", icon: CircleUserRound, end: false },
 ];
@@ -58,7 +59,7 @@ export default function AppLayout() {
 
       {/* Phone: tab bar */}
       <nav className="material pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/50 sm:hidden" aria-label="Hauptnavigation">
-        <div className="grid h-[50px] grid-cols-3">
+        <div className="grid h-[50px] grid-cols-4">
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}

@@ -32,10 +32,10 @@ export default handler(async (req, context) => {
   if (action === "signup") {
     const username = text(data.username, "Benutzername", 30, 2);
     const rows = await sql()<User>`
-      INSERT INTO users (email, username, password_hash)
-      VALUES (${email}, ${username}, ${await hashPassword(password)})
+      INSERT INTO users (email, username, password_hash, is_admin)
+      VALUES (${email}, ${username}, ${await hashPassword(password)}, NOT EXISTS (SELECT 1 FROM users))
       ON CONFLICT (email) DO NOTHING
-      RETURNING id, email, username`;
+      RETURNING id, email, username, is_admin`;
     if (!rows[0]) throw new HttpError(409, "Für diese E-Mail gibt es bereits ein Konto.");
     await startSession(context, rows[0].id);
     return json({ user: rows[0] }, 201);
@@ -43,13 +43,14 @@ export default handler(async (req, context) => {
 
   if (action === "login") {
     const rows = await sql()<User & { password_hash: string }>`
-      SELECT id, email, username, password_hash FROM users WHERE email = ${email}`;
+      SELECT id, email, username, is_admin, password_hash FROM users WHERE email = ${email}`;
     const found = rows[0];
     if (!found || !(await verifyPassword(password, found.password_hash))) {
       throw new HttpError(401, "E-Mail oder Passwort ist falsch.");
     }
     await startSession(context, found.id);
-    return json({ user: { id: found.id, email: found.email, username: found.username } });
+    const { password_hash: _hash, ...user } = found;
+    return json({ user });
   }
 
   throw new HttpError(404, "Nicht gefunden.");

@@ -7,7 +7,7 @@ export default function NotFound() {
       <h1 className="text-[22px] font-bold">Seite nicht gefunden</h1>
       <p className="text-[15px] text-muted-foreground">Diese Adresse gibt es nicht (mehr).</p>
       <Button asChild className="mt-4">
-        <Link to="/">Zu den Wänden</Link>
+        <Link to="/">Zu den Hallen</Link>
       </Button>
     </div>
   );

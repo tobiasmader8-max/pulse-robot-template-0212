@@ -9,6 +9,7 @@ export interface User {
   id: string;
   email: string;
   username: string;
+  is_admin: boolean;
 }
 
 const derive = (password: string, salt: Buffer) =>
@@ -56,7 +57,7 @@ export async function currentUser(context: Context): Promise<User | null> {
   const token = context.cookies.get(COOKIE);
   if (!token) return null;
   const rows = await sql()<User>`
-    SELECT u.id, u.email, u.username
+    SELECT u.id, u.email, u.username, u.is_admin
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ${tokenHash(token)} AND s.expires_at > now()`;
   return rows[0] ?? null;
@@ -65,5 +66,11 @@ export async function currentUser(context: Context): Promise<User | null> {
 export async function requireUser(context: Context) {
   const user = await currentUser(context);
   if (!user) throw new HttpError(401, "Bitte melde dich an.");
+  return user;
+}
+
+export async function requireAdmin(context: Context) {
+  const user = await requireUser(context);
+  if (!user.is_admin) throw new HttpError(403, "Nur für Admins.");
   return user;
 }

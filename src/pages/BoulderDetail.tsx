@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Trash2 } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Heart, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate, today } from "@/lib/holds";
 import type { AscentStyle } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { NavRow } from "@/components/AppLayout";
 import ConfirmDelete from "@/components/ConfirmDelete";
 import Legend, { ErrorNote, GradeBadge, StyleTag } from "@/components/Legend";
+import SaveSheet from "@/components/SaveSheet";
 import Segmented from "@/components/Segmented";
 import Spinner from "@/components/Spinner";
 import WallCanvas from "@/components/WallCanvas";
@@ -136,18 +138,20 @@ export default function BoulderDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [logOpen, setLogOpen] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
 
   const boulder = useQuery({ queryKey: ["boulder", boulderId], queryFn: () => api.getBoulder(boulderId) });
   const wallId = boulder.data?.wall_id ?? "";
   const wall = useQuery({ queryKey: ["wall", wallId], queryFn: () => api.getWall(wallId), enabled: !!wallId });
   const ascents = useQuery({ queryKey: ["ascents", boulderId], queryFn: () => api.listAscents(boulderId) });
+  const siblings = useQuery({ queryKey: ["boulders", wallId], queryFn: () => api.listBoulders(wallId), enabled: !!wallId });
 
   if (boulder.isLoading || wall.isLoading) return <Spinner />;
   const loadError = boulder.error ?? wall.error;
   if (loadError || !boulder.data || !wall.data) {
     return (
       <>
-        <NavRow to="/" label="Wände" />
+        <NavRow to="/" label="Hallen" />
         <ErrorNote>{errorMessage(loadError ?? "Boulder nicht gefunden.")}</ErrorNote>
       </>
     );
@@ -155,6 +159,23 @@ export default function BoulderDetail() {
   const b = boulder.data;
   const w = wall.data;
   const own = b.created_by === user?.id;
+  const list = siblings.data ?? [];
+  const index = list.findIndex((x) => x.id === b.id);
+  const prev = index > 0 ? list[index - 1] : undefined;
+  const next = index >= 0 ? list[index + 1] : undefined;
+
+  const toggleLike = async () => {
+    const liked = !b.liked;
+    queryClient.setQueryData(["boulder", b.id], { ...b, liked, like_count: b.like_count + (liked ? 1 : -1) });
+    try {
+      await api.setLiked(b.id, liked);
+      queryClient.invalidateQueries({ queryKey: ["boulders"] });
+      queryClient.invalidateQueries({ queryKey: ["likes"] });
+    } catch (err) {
+      queryClient.setQueryData(["boulder", b.id], b);
+      toast.error(errorMessage(err));
+    }
+  };
 
   const remove = async () => {
     try {
@@ -183,12 +204,14 @@ export default function BoulderDetail() {
     <>
       <NavRow to={`/wall/${w.id}`} label={w.name}>
         {own && (
+          <Button asChild variant="outline" size="icon" aria-label="Boulder bearbeiten">
+            <Link to={`/boulder/${b.id}/edit`}>
+              <Pencil />
+            </Link>
+          </Button>
+        )}
+        {(own || user?.is_admin) && (
           <>
-            <Button asChild variant="outline" size="icon" aria-label="Boulder bearbeiten">
-              <Link to={`/boulder/${b.id}/edit`}>
-                <Pencil />
-              </Link>
-            </Button>
             <ConfirmDelete
               title="Boulder löschen?"
               description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
@@ -213,6 +236,52 @@ export default function BoulderDetail() {
       </div>
 
       <WallCanvas imageUrl={w.image_url} width={w.width} height={w.height} holds={b.holds} className="mt-4 rounded-2xl" />
+
+      <div className="mt-3 flex items-center gap-2">
+        <button
+          type="button"
+          aria-pressed={b.liked}
+          aria-label={b.liked ? "Gefällt mir entfernen" : "Gefällt mir"}
+          onClick={toggleLike}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-[15px] font-medium active:opacity-60"
+        >
+          <Heart className="h-[18px] w-[18px]" fill={b.liked ? "#FF3B30" : "none"} stroke={b.liked ? "#FF3B30" : "currentColor"} />
+          <span className="tabular">{b.like_count}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSaveOpen(true)}
+          className="flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-[15px] font-medium active:opacity-60"
+        >
+          <Bookmark className="h-[18px] w-[18px]" />
+          Sichern
+        </button>
+        {list.length > 1 && index >= 0 && (
+          <div className="ml-auto flex items-center rounded-full bg-card">
+            <Link
+              to={prev ? `/boulder/${prev.id}` : "#"}
+              replace
+              aria-label="Vorheriger Boulder"
+              aria-disabled={!prev}
+              className={cn("flex h-9 w-10 items-center justify-center active:opacity-60", !prev && "pointer-events-none opacity-30")}
+            >
+              <ChevronLeft className="h-5 w-5" strokeWidth={2.4} />
+            </Link>
+            <span className="tabular text-[13px] text-muted-foreground">
+              {index + 1} / {list.length}
+            </span>
+            <Link
+              to={next ? `/boulder/${next.id}` : "#"}
+              replace
+              aria-label="Nächster Boulder"
+              aria-disabled={!next}
+              className={cn("flex h-9 w-10 items-center justify-center active:opacity-60", !next && "pointer-events-none opacity-30")}
+            >
+              <ChevronRight className="h-5 w-5" strokeWidth={2.4} />
+            </Link>
+          </div>
+        )}
+      </div>
       <div className="mt-3">
         <Legend holds={b.holds} />
       </div>
@@ -263,6 +332,7 @@ export default function BoulderDetail() {
       )}
 
       <LogDialog boulderId={b.id} open={logOpen} onOpenChange={setLogOpen} />
+      <SaveSheet boulderId={b.id} open={saveOpen} onOpenChange={setSaveOpen} />
     </>
   );
 }

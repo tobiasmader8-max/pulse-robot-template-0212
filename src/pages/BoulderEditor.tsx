@@ -149,6 +149,7 @@ export default function BoulderEditor() {
       queryClient.setQueryData(["boulder", saved.id], saved);
       await queryClient.invalidateQueries({ queryKey: ["boulders", wallId] });
       queryClient.invalidateQueries({ queryKey: ["walls"] });
+      queryClient.invalidateQueries({ queryKey: ["gyms"] });
       queryClient.invalidateQueries({ queryKey: ["wall", wallId] });
       navigate(`/boulder/${saved.id}`, { replace: true });
     } catch (err) {

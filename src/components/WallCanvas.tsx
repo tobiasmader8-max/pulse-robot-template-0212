@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { HOLD_META } from "@/lib/holds";
 import type { Hold } from "@/lib/types";
@@ -25,7 +25,7 @@ interface Props {
   className?: string;
 }
 
-const ZOOMS = [1, 1.5, 2, 3, 4];
+const MAX_ZOOM = 6;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 const HoldRing = memo(function HoldRing({
@@ -98,9 +98,15 @@ export default function WallCanvas({
   className,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  /** Image point (0..1) that must stay under a given screen point after the next zoom change. */
+  const anchor = useRef<{ fx: number; fy: number; cx: number; cy: number } | null>(null);
   const gesture = useRef<{ x: number; y: number; id: string | null; drag: boolean; moved: boolean } | null>(null);
 
   useLayoutEffect(() => {
@@ -117,17 +123,82 @@ export default function WallCanvas({
     return () => ro.disconnect();
   }, [fill, width, height]);
 
-  // Stop the page from scrolling while the selected ring is being dragged.
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg || !editable) return;
-    const onTouchStart = (e: TouchEvent) => {
-      const id = (e.target as Element).closest("[data-hold]")?.getAttribute("data-hold");
-      if (id && id === selectedId && e.touches.length === 1) e.preventDefault();
+  const zoomAt = useCallback((next: number, clientX: number, clientY: number) => {
+    const inner = innerRef.current;
+    if (!inner) return;
+    const rect = inner.getBoundingClientRect();
+    anchor.current = {
+      fx: (clientX - rect.left) / rect.width,
+      fy: (clientY - rect.top) / rect.height,
+      cx: clientX,
+      cy: clientY,
     };
-    svg.addEventListener("touchstart", onTouchStart, { passive: false });
-    return () => svg.removeEventListener("touchstart", onTouchStart);
-  }, [editable, selectedId]);
+    setZoom(Math.min(MAX_ZOOM, Math.max(1, next)));
+  }, []);
+
+  // After a zoom change, scroll so the anchored image point stays under the fingers.
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const scroller = scrollerRef.current;
+    const inner = innerRef.current;
+    anchor.current = null;
+    if (!a || !scroller || !inner) return;
+    const rect = scroller.getBoundingClientRect();
+    scroller.scrollLeft = a.fx * inner.offsetWidth - (a.cx - rect.left);
+    scroller.scrollTop = a.fy * inner.offsetHeight - (a.cy - rect.top);
+  }, [zoom]);
+
+  // Pinch with two fingers (or ctrl/cmd + wheel) zooms the photo instead of the page.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    let pinch: { dist: number; zoom: number } | null = null;
+    const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        gesture.current = null;
+        pinch = { dist: spread(e.touches), zoom: zoomRef.current };
+        return;
+      }
+      // Keep the page still while the selected ring is being dragged.
+      const id = (e.target as Element).closest("[data-hold]")?.getAttribute("data-hold");
+      if (editable && id && id === selectedId) e.preventDefault();
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const [a, b] = [e.touches[0], e.touches[1]];
+      zoomAt((pinch.zoom * spread(e.touches)) / pinch.dist, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomAt(zoomRef.current * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+    };
+
+    scroller.addEventListener("touchstart", onTouchStart, { passive: false });
+    scroller.addEventListener("touchmove", onTouchMove, { passive: false });
+    scroller.addEventListener("touchend", onTouchEnd);
+    scroller.addEventListener("touchcancel", onTouchEnd);
+    scroller.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      scroller.removeEventListener("touchstart", onTouchStart);
+      scroller.removeEventListener("touchmove", onTouchMove);
+      scroller.removeEventListener("touchend", onTouchEnd);
+      scroller.removeEventListener("touchcancel", onTouchEnd);
+      scroller.removeEventListener("wheel", onWheel);
+    };
+  }, [editable, selectedId, zoomAt]);
+
+  const stepZoom = (factor: number) => {
+    const rect = scrollerRef.current?.getBoundingClientRect();
+    if (rect) zoomAt(zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  };
 
   const toPoint = (e: PointerEvent): Point => {
     const rect = svgRef.current!.getBoundingClientRect();
@@ -164,13 +235,12 @@ export default function WallCanvas({
   const fitW = Math.min(box.w, (box.h * width) / height);
   const innerW = fitW * zoom;
   const innerH = (innerW * height) / width;
-  const zi = ZOOMS.indexOf(zoom);
 
   return (
     <div ref={wrapRef} className={cn("relative w-full overflow-hidden bg-black", fill && "h-full", className)}>
-      <div className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
+      <div ref={scrollerRef} className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
         {box.w > 0 && (
-          <div className="relative m-auto shrink-0" style={{ width: innerW, height: innerH }}>
+          <div ref={innerRef} className="relative m-auto shrink-0" style={{ width: innerW, height: innerH }}>
             <img
               src={imageUrl}
               alt="Foto der Boulderwand"
@@ -182,7 +252,7 @@ export default function WallCanvas({
               ref={svgRef}
               viewBox={`0 0 ${width} ${height}`}
               className={cn("absolute inset-0 h-full w-full", editable && "cursor-crosshair")}
-              style={{ touchAction: "pan-x pan-y pinch-zoom", pointerEvents: editable ? "auto" : "none" }}
+              style={{ pointerEvents: editable ? "auto" : "none" }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -200,8 +270,8 @@ export default function WallCanvas({
         <button
           type="button"
           aria-label="Herauszoomen"
-          disabled={zi <= 0}
-          onClick={() => setZoom(ZOOMS[zi - 1])}
+          disabled={zoom <= 1}
+          onClick={() => stepZoom(1 / 1.6)}
           className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
           <Minus className="h-4 w-4" strokeWidth={2.5} />
@@ -210,8 +280,8 @@ export default function WallCanvas({
         <button
           type="button"
           aria-label="Hineinzoomen"
-          disabled={zi >= ZOOMS.length - 1}
-          onClick={() => setZoom(ZOOMS[zi + 1])}
+          disabled={zoom >= MAX_ZOOM}
+          onClick={() => stepZoom(1.6)}
           className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
           <Plus className="h-4 w-4" strokeWidth={2.5} />

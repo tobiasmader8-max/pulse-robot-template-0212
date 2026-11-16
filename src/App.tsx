@@ -7,7 +7,11 @@ import AppLayout from "@/components/AppLayout";
 import Spinner from "@/components/Spinner";
 
 const Auth = lazy(() => import("./pages/Auth"));
-const Walls = lazy(() => import("./pages/Walls"));
+const Gyms = lazy(() => import("./pages/Gyms"));
+const Gym = lazy(() => import("./pages/Gym"));
+const Saved = lazy(() => import("./pages/Saved"));
+const PlaylistPage = lazy(() => import("./pages/PlaylistPage"));
+const Admin = lazy(() => import("./pages/Admin"));
 const WallDetail = lazy(() => import("./pages/WallDetail"));
 const BoulderDetail = lazy(() => import("./pages/BoulderDetail"));
 const BoulderEditor = lazy(() => import("./pages/BoulderEditor"));
@@ -39,7 +43,11 @@ const App = () => (
             <Route path="/auth" element={<Auth />} />
             <Route element={<Protected />}>
               <Route element={<AppLayout />}>
-                <Route path="/" element={<Walls />} />
+                <Route path="/" element={<Gyms />} />
+                <Route path="/gym/:gymId" element={<Gym />} />
+                <Route path="/saved" element={<Saved />} />
+                <Route path="/playlist/:playlistId" element={<PlaylistPage />} />
+                <Route path="/admin" element={<Admin />} />
                 <Route path="/wall/:wallId" element={<WallDetail />} />
                 <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
                 <Route path="/logbook" element={<Logbook />} />
