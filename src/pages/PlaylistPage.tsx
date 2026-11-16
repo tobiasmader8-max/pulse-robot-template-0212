@@ -76,7 +76,7 @@ export default function PlaylistPage() {
           ) : (
             <ul className="ios-list mt-5" style={LIST_INSET}>
               {boulders.map((b) => (
-                <BoulderRow key={b.id} boulder={b} sent={sent.has(b.id)} detail={`${b.gym_name} · ${b.wall_name}`} />
+                <BoulderRow key={b.id} boulder={b} ids={boulders.map((x) => x.id)} sent={sent.has(b.id)} detail={`${b.gym_name} · ${b.wall_name}`} />
               ))}
             </ul>
           )}

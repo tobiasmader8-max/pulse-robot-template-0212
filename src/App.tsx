@@ -49,10 +49,10 @@ const App = () => (
                 <Route path="/playlist/:playlistId" element={<PlaylistPage />} />
                 <Route path="/admin" element={<Admin />} />
                 <Route path="/wall/:wallId" element={<WallDetail />} />
-                <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
                 <Route path="/logbook" element={<Logbook />} />
                 <Route path="/profile" element={<Profile />} />
               </Route>
+              <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
               <Route path="/wall/:wallId/new" element={<BoulderEditor />} />
               <Route path="/boulder/:boulderId/edit" element={<BoulderEditor />} />
             </Route>

@@ -11,11 +11,13 @@ interface Props {
   sent?: boolean;
   /** Replaces the chevron, e.g. with a delete button. The row is then not a link. */
   action?: ReactNode;
+  /** Ordered ids of the list this row is part of, so the boulder page can swipe through it. */
+  ids?: string[];
 }
 
 export const LIST_INSET = { "--separator-inset": "4.65rem" } as React.CSSProperties;
 
-export default function BoulderRow({ boulder: b, detail, sent, action }: Props) {
+export default function BoulderRow({ boulder: b, detail, sent, action, ids }: Props) {
   const content = (
     <>
       <GradeBadge grade={b.grade} />
@@ -50,7 +52,7 @@ export default function BoulderRow({ boulder: b, detail, sent, action }: Props) 
           {action}
         </div>
       ) : (
-        <Link to={`/boulder/${b.id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-2 active:bg-secondary">
+        <Link to={`/boulder/${b.id}`} state={{ ids }} className="flex min-h-[60px] items-center gap-3 px-4 py-2 active:bg-secondary">
           {content}
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" strokeWidth={2.5} />
         </Link>

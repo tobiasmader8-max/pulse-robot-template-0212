@@ -237,7 +237,11 @@ export default function WallCanvas({
   const innerH = (innerW * height) / width;
 
   return (
-    <div ref={wrapRef} className={cn("relative w-full overflow-hidden bg-black", fill && "h-full", className)}>
+    <div
+      ref={wrapRef}
+      data-zoomed={zoom > 1.01}
+      className={cn("relative w-full overflow-hidden bg-black", fill && "h-full", className)}
+    >
       <div ref={scrollerRef} className="flex overflow-auto overscroll-contain" style={{ height: box.h || undefined }}>
         {box.w > 0 && (
           <div ref={innerRef} className="relative m-auto shrink-0" style={{ width: innerW, height: innerH }}>

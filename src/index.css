@@ -32,6 +32,7 @@
     --tag-top: 135 59% 49%;
     --tag-top-text: 135 64% 27%;
     --segment: 0 0% 100%;
+    --sheet: 240 24% 96%;
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 0 0% 0%;
@@ -69,6 +70,7 @@
       --tag-top: 135 64% 50%;
       --tag-top-text: 135 64% 58%;
       --segment: 240 2% 39%;
+      --sheet: 240 3% 11%;
 
       --sidebar-background: 240 3% 11%;
       --sidebar-foreground: 0 0% 100%;
@@ -80,6 +82,16 @@
 
   * {
     @apply border-border;
+  }
+
+  /* Sheets sit one elevation level above the page in dark appearance. */
+  @media (prefers-color-scheme: dark) {
+    [role="dialog"],
+    [role="alertdialog"] {
+      --card: 240 2% 18%;
+      --secondary: 240 2% 24%;
+      --border: 240 2% 30%;
+    }
   }
 
   html {
@@ -174,6 +186,18 @@
 }
 
 @layer utilities {
+  .slide-from-right {
+    animation: slide-from-right 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .slide-from-left {
+    animation: slide-from-left 260ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide-from-right,
+    .slide-from-left {
+      animation: none;
+    }
+  }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -183,4 +207,25 @@
   .rounded-font {
     font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   }
+}
+
+@keyframes slide-from-right {
+  from {
+    transform: translateX(28%);
+    opacity: 0.4;
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-28%);
+    opacity: 0.4;
+  }
+}
+
+::selection {
+  background: hsl(var(--primary) / 0.25);
+}
+input,
+textarea {
+  caret-color: hsl(var(--primary));
 }

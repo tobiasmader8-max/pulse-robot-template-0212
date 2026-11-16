@@ -36,7 +36,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-50 grid max-h-[92dvh] w-full gap-4 overflow-y-auto rounded-t-[20px] bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-[20px]",
+        "fixed inset-x-0 bottom-0 z-50 grid max-h-[92dvh] w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden rounded-t-[20px] bg-[hsl(var(--sheet))] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-[20px]",
         className
       )}
       {...props}
