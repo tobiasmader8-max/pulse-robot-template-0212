@@ -1,26 +1,56 @@
-import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Toaster } from "@/components/ui/sonner";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
+import AppLayout from "@/components/AppLayout";
+import Spinner from "@/components/Spinner";
 
-const queryClient = new QueryClient();
+const Auth = lazy(() => import("./pages/Auth"));
+const Walls = lazy(() => import("./pages/Walls"));
+const WallDetail = lazy(() => import("./pages/WallDetail"));
+const BoulderDetail = lazy(() => import("./pages/BoulderDetail"));
+const BoulderEditor = lazy(() => import("./pages/BoulderEditor"));
+const Logbook = lazy(() => import("./pages/Logbook"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false },
+  },
+});
+
+function Protected() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <Spinner full />;
+  if (!user) return <Navigate to="/auth" replace state={{ from: location.pathname }} />;
+  return <Outlet />;
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
+    <AuthProvider>
+      <Toaster theme="dark" position="top-center" richColors duration={2200} />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={<Spinner full />}>
+          <Routes>
+            <Route path="/auth" element={<Auth />} />
+            <Route element={<Protected />}>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<Walls />} />
+                <Route path="/wall/:wallId" element={<WallDetail />} />
+                <Route path="/boulder/:boulderId" element={<BoulderDetail />} />
+                <Route path="/logbook" element={<Logbook />} />
+              </Route>
+              <Route path="/wall/:wallId/new" element={<BoulderEditor />} />
+              <Route path="/boulder/:boulderId/edit" element={<BoulderEditor />} />
+            </Route>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
-    </TooltipProvider>
+    </AuthProvider>
   </QueryClientProvider>
 );
 

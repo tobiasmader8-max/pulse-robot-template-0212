@@ -1,69 +1,50 @@
-# Welcome to your Lovable project
+# Spraylog
 
-## Project info
+Boulder-Logbuch für Spraywalls: Wandfoto hochladen, Boulder mit farbigen Ringen markieren, teilen und Begehungen loggen.
 
-**URL**: https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727
+## Funktionen
 
-## How can I edit this code?
+- **Login** mit E-Mail, Passwort und Benutzername
+- **Wände**: Foto hochladen (wird vor dem Upload automatisch verkleinert und komprimiert)
+- **Neuer Boulder**: Ringe auf das Foto tippen – Start (grün), Griff (blau), Tritt (gelb), Top (rot);
+  Ringe verschieben, Größe ändern, nummerieren (automatisch oder einzeln), Rückgängig, Zoom
+- **Logbuch**: Begehungen als Flash / Top / Projekt mit Datum, Versuchen und Notiz; Statistik nach Grad
+- Alle angemeldeten Nutzer sehen alle Wände, Boulder und Begehungen; ändern und löschen kann man nur Eigenes
 
-There are several ways of editing your application.
-
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Lokal starten
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
+npm install
 npm run dev
 ```
 
-**Edit a file directly in GitHub**
+Ohne Supabase-Zugangsdaten läuft die App im **Demo-Modus**: Konten und Daten liegen dann nur im Browser
+dieses Geräts (IndexedDB) und werden nicht geteilt.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Online-Datenbank einrichten (Supabase)
 
-**Use GitHub Codespaces**
+1. Auf [supabase.com](https://supabase.com) ein kostenloses Projekt anlegen.
+2. Im Dashboard **SQL Editor** öffnen, den Inhalt von [`supabase/schema.sql`](supabase/schema.sql) einfügen und ausführen.
+   Das legt Tabellen, Zugriffsregeln und den Foto-Speicher an.
+3. Unter **Project Settings → API** die *Project URL* und den *anon public key* kopieren.
+4. `.env.example` nach `.env.local` kopieren und beide Werte eintragen (beim Hosting dieselben
+   Variablen als Umgebungsvariablen setzen):
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+   ```
+   VITE_SUPABASE_URL=...
+   VITE_SUPABASE_ANON_KEY=...
+   ```
 
-## What technologies are used for this project?
+5. Unter **Authentication → URL Configuration** die Adresse der fertigen Website als *Site URL* eintragen.
+   Standardmäßig verschickt Supabase bei der Registrierung eine Bestätigungs-E-Mail; das lässt sich unter
+   **Authentication → Providers → Email** abschalten.
 
-This project is built with .
+## Veröffentlichen
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+`npm run build` erzeugt die fertige Seite in `dist/`. Für Netlify liegt eine `netlify.toml` bei
+(Build-Befehl, Ausgabeordner, Weiterleitung für die Unterseiten). Die beiden `VITE_SUPABASE_…`-Variablen
+müssen dort als Umgebungsvariablen gesetzt sein.
 
-## How can I deploy this project?
+## Technik
 
-Simply open [Lovable](https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727) and click on Share -> Publish.
-
-## I want to use a custom domain - is that possible?
-
-We don't support custom domains (yet). If you want to deploy your project under your own domain then we recommend using Netlify. Visit our docs for more details: [Custom domains](https://docs.lovable.dev/tips-tricks/custom-domain/)
+Vite, React, TypeScript, Tailwind, shadcn/ui, TanStack Query, Supabase (Auth, Postgres, Storage).
