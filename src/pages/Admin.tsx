@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { KeyRound, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate } from "@/lib/holds";
@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { NavRow } from "@/components/AppLayout";
 import BoulderRow, { LIST_INSET } from "@/components/BoulderRow";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
 import Segmented from "@/components/Segmented";
 import Spinner from "@/components/Spinner";
@@ -26,7 +27,7 @@ function DeleteButton({ label, title, description, onConfirm }: { label: string;
     <ConfirmDelete title={title} description={description} onConfirm={onConfirm}>
       <button
         aria-label={label}
-        className="text-danger flex h-10 w-10 shrink-0 items-center justify-center rounded-full active:bg-secondary"
+        className="text-danger flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-secondary"
       >
         <Trash2 className="h-[18px] w-[18px]" />
       </button>
@@ -38,6 +39,7 @@ export default function Admin() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>("users");
+  const [resetFor, setResetFor] = useState<{ id: string; username: string } | null>(null);
   const overview = useQuery({
     queryKey: ["admin"],
     queryFn: () => api.adminOverview(),
@@ -93,9 +95,16 @@ export default function Admin() {
                       onClick={() =>
                         run(() => api.adminSetAdmin(u.id, !u.is_admin), u.is_admin ? "Admin-Recht entzogen" : "Zum Admin gemacht")
                       }
-                      className="shrink-0 px-2 text-[15px] text-primary active:opacity-60"
+                      className="flex h-11 shrink-0 items-center px-2 text-[15px] text-primary active:opacity-60"
                     >
                       {u.is_admin ? "Admin entziehen" : "Admin geben"}
+                    </button>
+                    <button
+                      onClick={() => setResetFor({ id: u.id, username: u.username })}
+                      aria-label={`Neues Passwort für ${u.username} setzen`}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary active:bg-secondary"
+                    >
+                      <KeyRound className="h-[18px] w-[18px]" />
                     </button>
                     <DeleteButton
                       label={`${u.username} löschen`}
@@ -135,6 +144,20 @@ export default function Admin() {
           )}
         </>
       )}
+
+      <EditSheet
+        title="Neues Passwort setzen"
+        description={`Für ${resetFor?.username ?? ""}. Gib das Passwort persönlich weiter; die Person wird überall abgemeldet und sollte es danach im Profil ändern.`}
+        fields={[{ key: "password", label: "Neues Passwort", placeholder: "Neues Passwort (mindestens 8 Zeichen)", required: true, minLength: 8 }]}
+        values={{ password: "" }}
+        saveLabel="Passwort setzen"
+        open={!!resetFor}
+        onOpenChange={(open) => !open && setResetFor(null)}
+        onSave={async (v) => {
+          if (resetFor) await api.adminSetPassword(resetFor.id, v.password);
+          toast.success("Passwort gesetzt");
+        }}
+      />
 
       {data && tab === "gyms" && (
         <>

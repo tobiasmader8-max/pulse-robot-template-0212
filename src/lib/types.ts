@@ -112,6 +112,9 @@ export interface Api {
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string, username: string): Promise<void>;
   signOut(): Promise<void>;
+  updateUsername(username: string): Promise<void>;
+  changePassword(current: string, next: string): Promise<void>;
+  deleteAccount(password: string): Promise<void>;
 
   listGyms(): Promise<Gym[]>;
   getGym(id: string): Promise<Gym>;
@@ -155,4 +158,5 @@ export interface Api {
   adminOverview(): Promise<{ users: AdminUser[]; gyms: Gym[]; boulders: Boulder[] }>;
   adminDeleteUser(id: string): Promise<void>;
   adminSetAdmin(id: string, isAdmin: boolean): Promise<void>;
+  adminSetPassword(id: string, password: string): Promise<void>;
 }

@@ -23,9 +23,10 @@ import {
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate, today } from "@/lib/holds";
-import type { AscentStyle, Boulder } from "@/lib/types";
+import type { Ascent, AscentStyle, Boulder } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { navDirection } from "@/lib/navDirection";
+import { firstTime } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +54,7 @@ const STYLE_OPTIONS: { value: AscentStyle; label: string }[] = [
 const ROW = "flex items-center justify-between";
 const ROW_LABEL = "shrink-0 pl-4 text-[17px]";
 const ICON_BUTTON =
-  "flex h-10 w-10 items-center justify-center text-primary transition-opacity active:opacity-50";
+  "flex h-11 w-11 items-center justify-center text-primary transition-opacity active:opacity-50";
 const BAR_BUTTON =
   "glass flex h-12 w-12 items-center justify-center rounded-full";
 
@@ -87,7 +88,8 @@ function LogDialog({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(counted <= 1 ? "flash" : "top");
+    // Only a counted single attempt is a flash; an uncounted send must not default to one.
+    setStyle(counted === 1 ? "flash" : "top");
     setAttempts(counted > 1 ? String(counted) : "");
     setDate(today());
     setNotes("");
@@ -188,10 +190,13 @@ function DetailsSheet({
   boulder: b,
   open,
   onOpenChange,
+  onDelete,
 }: {
   boulder: Boulder;
   open: boolean;
   onOpenChange: (o: boolean) => void;
+  /** Present when the viewer may delete this boulder. */
+  onDelete?: () => void;
 }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -201,15 +206,38 @@ function DetailsSheet({
     enabled: open,
   });
 
-  const removeAscent = async (id: string) => {
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["ascents", b.id] }),
+      queryClient.invalidateQueries({ queryKey: ["my-ascents"] }),
+      queryClient.invalidateQueries({ queryKey: ["boulders"] }),
+      queryClient.invalidateQueries({ queryKey: ["boulder", b.id] }),
+    ]);
+
+  const removeAscent = async (ascent: Ascent) => {
     try {
-      await api.deleteAscent(id);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["ascents", b.id] }),
-        queryClient.invalidateQueries({ queryKey: ["my-ascents"] }),
-        queryClient.invalidateQueries({ queryKey: ["boulders"] }),
-        queryClient.invalidateQueries({ queryKey: ["boulder", b.id] }),
-      ]);
+      await api.deleteAscent(ascent.id);
+      await refresh();
+      toast("Eintrag gelöscht", {
+        duration: 6000,
+        action: {
+          label: "Rückgängig",
+          onClick: async () => {
+            try {
+              await api.logAscent({
+                boulder_id: ascent.boulder_id,
+                style: ascent.style,
+                attempts: ascent.attempts,
+                notes: ascent.notes,
+                climbed_at: ascent.climbed_at,
+              });
+              await refresh();
+            } catch (err) {
+              toast.error(errorMessage(err));
+            }
+          },
+        },
+      });
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -270,9 +298,9 @@ function DetailsSheet({
                   </div>
                   {a.user_id === user?.id ? (
                     <button
-                      onClick={() => removeAscent(a.id)}
+                      onClick={() => removeAscent(a)}
                       aria-label="Eintrag löschen"
-                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-secondary"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground active:bg-secondary"
                     >
                       <Trash2 className="h-[18px] w-[18px]" />
                     </button>
@@ -284,6 +312,20 @@ function DetailsSheet({
             </ul>
           )}
         </div>
+
+        {onDelete && (
+          <div className="ios-list">
+            <ConfirmDelete
+              title="Boulder löschen?"
+              description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
+              onConfirm={onDelete}
+            >
+              <button type="button" className="text-danger flex h-11 w-full items-center justify-center text-[17px] active:bg-secondary">
+                Boulder löschen
+              </button>
+            </ConfirmDelete>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -351,9 +393,20 @@ export default function BoulderDetail() {
   const prevId = index > 0 ? ids[index - 1] : undefined;
   const nextId = index >= 0 ? ids[index + 1] : undefined;
 
+  // Shown once per device, so the swipe gesture is discoverable without a tutorial.
+  const [swipeHint, setSwipeHint] = useState(false);
+  const canSwipe = ids.length > 1 && index >= 0;
+  useEffect(() => {
+    if (!canSwipe || !window.matchMedia("(pointer: coarse)").matches || !firstTime("swipe")) return;
+    setSwipeHint(true);
+    const timer = window.setTimeout(() => setSwipeHint(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [canSwipe]);
+
   const go = useCallback(
     (dir: "next" | "prev") => {
       const id = dir === "next" ? nextId : prevId;
+      setSwipeHint(false);
       if (id)
         navigate(`/boulder/${id}`, {
           replace: true,
@@ -465,7 +518,7 @@ export default function BoulderDetail() {
         <Link
           to={`/wall/${w.id}`}
           aria-label={`Zurück zu ${w.name}`}
-          className="glass ml-2 mr-2 flex h-10 w-10 items-center justify-center rounded-full text-foreground"
+          className="glass ml-2 mr-2 flex h-11 w-11 items-center justify-center rounded-full text-foreground"
         >
           <ChevronLeft className="-ml-0.5 h-6 w-6" strokeWidth={2.4} />
         </Link>
@@ -509,17 +562,6 @@ export default function BoulderDetail() {
               <Pencil className="h-[21px] w-[21px]" />
             </Link>
           )}
-          {(own || user?.is_admin) && (
-            <ConfirmDelete
-              title="Boulder löschen?"
-              description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
-              onConfirm={remove}
-            >
-              <button aria-label="Boulder löschen" className={ICON_BUTTON}>
-                <Trash2 className="h-[21px] w-[21px]" />
-              </button>
-            </ConfirmDelete>
-          )}
         </div>
       </header>
 
@@ -553,7 +595,12 @@ export default function BoulderDetail() {
           </div>
         </div>
 
-        <div className="min-h-0 flex-1">
+        <div className="relative min-h-0 flex-1">
+          {swipeHint && (
+            <p className="material nav-fade pointer-events-none absolute left-1/2 top-3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-full px-4 py-2 text-center text-[13px] font-medium shadow-lg">
+              Wischen für den nächsten Boulder
+            </p>
+          )}
           <WallCanvas
             imageUrl={w.image_url}
             placeholderUrl={w.thumb_url}
@@ -661,6 +708,7 @@ export default function BoulderDetail() {
         boulder={b}
         open={sheet === "details"}
         onOpenChange={(o) => setSheet(o ? "details" : null)}
+        onDelete={own || user?.is_admin ? remove : undefined}
       />
     </div>
   );

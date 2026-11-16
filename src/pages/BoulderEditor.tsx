@@ -170,8 +170,8 @@ export default function BoulderEditor() {
 
   return (
     <div className="flex h-[100dvh] flex-col bg-black">
-      <header className="material grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/50 px-4 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
-        <button onClick={close} className="justify-self-start text-[17px] text-primary active:opacity-60">
+      <header className="material grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border/50 px-1 pt-[env(safe-area-inset-top)] [box-sizing:content-box]">
+        <button onClick={close} className="flex h-11 items-center justify-self-start px-3 text-[17px] text-primary active:opacity-60">
           Abbrechen
         </button>
         <div className="min-w-0 text-center">
@@ -183,7 +183,7 @@ export default function BoulderEditor() {
         <button
           disabled={holds.length === 0}
           onClick={() => setSaveOpen(true)}
-          className="justify-self-end text-[17px] font-semibold text-primary active:opacity-60 disabled:opacity-35"
+          className="flex h-11 items-center justify-self-end px-3 text-[17px] font-semibold text-primary active:opacity-60 disabled:opacity-35"
         >
           Weiter
         </button>
@@ -213,7 +213,7 @@ export default function BoulderEditor() {
 
       <footer className="material pb-safe shrink-0 border-t border-border/50">
         {selected ? (
-          <div className="flex h-[52px] items-center gap-3 px-4">
+          <div className="flex h-[56px] items-center gap-2.5 px-4">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
             <Slider
               aria-label="Ringgröße"
@@ -229,24 +229,24 @@ export default function BoulderEditor() {
               className="min-w-0 flex-1"
             />
             <span className="h-5 w-5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
-            <div className="flex h-8 shrink-0 items-center rounded-lg bg-secondary">
+            <div className="flex h-11 shrink-0 items-center rounded-xl bg-secondary">
               <button
                 type="button"
                 aria-label="Nummer verringern"
                 disabled={selected.n == null}
                 onClick={() => setNumber(selected.n! > 1 ? selected.n! - 1 : undefined)}
-                className="flex h-8 w-9 items-center justify-center active:opacity-50 disabled:opacity-30"
+                className="flex h-11 w-11 items-center justify-center active:opacity-50 disabled:opacity-30"
               >
                 <Minus className="h-4 w-4" strokeWidth={2.5} />
               </button>
-              <span className="rounded-font tabular w-7 text-center text-[15px] font-semibold" aria-label="Nummer">
+              <span className="rounded-font tabular w-5 text-center text-[15px] font-semibold" aria-label="Nummer">
                 {selected.n ?? "–"}
               </span>
               <button
                 type="button"
                 aria-label="Nummer erhöhen"
                 onClick={() => setNumber(selected.n == null ? nextNumber() : selected.n + 1)}
-                className="flex h-8 w-9 items-center justify-center active:opacity-50"
+                className="flex h-11 w-11 items-center justify-center active:opacity-50"
               >
                 <Plus className="h-4 w-4" strokeWidth={2.5} />
               </button>
@@ -255,13 +255,13 @@ export default function BoulderEditor() {
               type="button"
               onClick={removeSelected}
               aria-label="Ring löschen"
-              className="text-danger flex h-8 w-8 shrink-0 items-center justify-center active:opacity-50"
+              className="text-danger -mr-2 flex h-11 w-11 shrink-0 items-center justify-center active:opacity-50"
             >
               <Trash2 className="h-5 w-5" />
             </button>
           </div>
         ) : (
-          <p className="flex h-[52px] items-center justify-center px-4 text-center text-[13px] text-muted-foreground">
+          <p className="flex h-[56px] items-center justify-center px-4 text-center text-[13px] text-muted-foreground">
             {holds.length > 0
               ? "Ring antippen, dann verschieben, Größe oder Nummer ändern"
               : "Start, Griffe, Tritte und Top in eigenen Farben markieren"}
@@ -280,7 +280,7 @@ export default function BoulderEditor() {
                   aria-checked={active}
                   onClick={() => pickType(type)}
                   className={cn(
-                    "flex h-10 items-center justify-center gap-1.5 rounded-[9px] text-[14px] font-medium transition-colors",
+                    "flex h-11 items-center justify-center gap-1.5 rounded-[9px] text-[14px] font-medium transition-colors",
                     active && "bg-[hsl(var(--segment))] font-semibold shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]",
                   )}
                 >
@@ -297,7 +297,7 @@ export default function BoulderEditor() {
             title="Neue Ringe automatisch nummerieren"
             onClick={() => setNumbering((v) => !v)}
             className={cn(
-              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
               numbering ? "glass-prominent" : "glass text-primary",
             )}
           >
@@ -309,7 +309,7 @@ export default function BoulderEditor() {
             title="Rückgängig"
             disabled={history.length === 0}
             onClick={undo}
-            className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-primary"
+            className="glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary"
           >
             <Undo2 className="h-[18px] w-[18px]" strokeWidth={2.4} />
           </button>

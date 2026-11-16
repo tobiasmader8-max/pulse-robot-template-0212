@@ -1,14 +1,27 @@
 import { HOLD_TYPES } from "@/lib/holds";
 import type { AscentStyle, Hold } from "@/lib/types";
 import { STYLE_LABEL } from "@/lib/holds";
+import { useRingShapes } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
 export default function Legend({ holds }: { holds: Hold[] }) {
+  const shapes = useRingShapes();
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-[13px] text-muted-foreground">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-[13px] text-muted-foreground">
       {HOLD_TYPES.map(({ type, label, color }) => (
         <li key={type} className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border-[3px]" style={{ borderColor: color }} />
+          <span
+            className="flex h-3.5 w-3.5 items-center justify-center rounded-full border-[2.5px] text-[8px] font-extrabold leading-none"
+            style={{
+              borderColor: color,
+              borderStyle: shapes && type === "foot" ? "dashed" : "solid",
+              outline: shapes && type === "start" ? `2px solid ${color}` : undefined,
+              outlineOffset: 1.5,
+              color: "hsl(var(--foreground))",
+            }}
+          >
+            {shapes && type === "top" ? "T" : ""}
+          </span>
           {label}
           <span className="tabular font-medium text-foreground">{holds.filter((h) => h.type === type).length}</span>
         </li>

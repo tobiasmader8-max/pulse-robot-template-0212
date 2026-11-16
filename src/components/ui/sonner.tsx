@@ -7,6 +7,8 @@ const Toaster = (props: ToasterProps) => (
     theme="system"
     position="top-center"
     duration={2200}
+    // An open sheet disables pointer events on the page; toasts must stay tappable (e.g. "Rückgängig").
+    style={{ pointerEvents: "auto" }}
     toastOptions={{
       classNames: {
         toast:

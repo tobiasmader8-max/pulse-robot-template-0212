@@ -36,6 +36,9 @@ export async function verifyPassword(password: string, stored: string) {
 const SESSION_CACHE_MS = 30_000;
 const sessionCache = new Map<string, { user: User; until: number }>();
 
+/** Drops cached sessions after an account change so the next request reads fresh data. */
+export const forgetSessions = () => sessionCache.clear();
+
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export async function startSession(context: Context, userId: string) {
@@ -90,4 +93,11 @@ export async function requireAdmin(context: Context) {
   const user = await requireUser(context);
   if (!user.is_admin) throw new HttpError(403, "Nur für Admins.");
   return user;
+}
+
+/** Signs out every other device of this user, e.g. after a password change. */
+export async function endOtherSessions(context: Context, userId: string) {
+  const token = context.cookies.get(COOKIE);
+  await sql()`DELETE FROM sessions WHERE user_id = ${userId} AND token_hash <> ${token ? tokenHash(token) : ""}`;
+  forgetSessions();
 }

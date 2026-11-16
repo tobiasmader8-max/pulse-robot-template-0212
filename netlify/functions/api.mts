@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Config } from "@netlify/functions";
-import { requireUser, type User } from "../lib/auth";
+import { forgetSessions, hashPassword, requireUser, type User } from "../lib/auth";
 import { HttpError, body, handler, json, sql, text, uuid } from "../lib/http";
 import { photos } from "../lib/photos";
 
@@ -358,11 +358,22 @@ async function admin(req: Request, user: User, section?: string, id?: string) {
     if (id === user.id) throw new HttpError(400, "Dein eigenes Konto kannst du hier nicht ändern.");
     if (req.method === "DELETE") {
       await sql()`DELETE FROM users WHERE id = ${id}`;
+      forgetSessions();
       return json({ ok: true });
     }
     if (req.method === "PUT") {
-      const makeAdmin = (await body(req)).is_admin === true;
-      await sql()`UPDATE users SET is_admin = ${makeAdmin} WHERE id = ${id}`;
+      const data = await body(req);
+      if (data.password !== undefined) {
+        // Help for someone who is locked out: the admin sets a temporary password.
+        const password = typeof data.password === "string" ? data.password : "";
+        if (password.length < 8 || password.length > 200) throw new HttpError(400, "Das Passwort braucht mindestens 8 Zeichen.");
+        const rows = await sql()`UPDATE users SET password_hash = ${await hashPassword(password)} WHERE id = ${id} RETURNING id`;
+        one(rows, "Konto");
+        await sql()`DELETE FROM sessions WHERE user_id = ${id}`;
+      } else {
+        await sql()`UPDATE users SET is_admin = ${data.is_admin === true} WHERE id = ${id}`;
+      }
+      forgetSessions();
       return json({ ok: true });
     }
   }

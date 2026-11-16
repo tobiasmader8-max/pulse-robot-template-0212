@@ -90,8 +90,8 @@ export default function AppLayout() {
 /** Top row of a detail page: back link on the left, actions on the right. */
 export function NavRow({ to, label, children }: { to: string; label: string; children?: React.ReactNode }) {
   return (
-    <div className="-mx-2 flex h-11 items-center justify-between">
-      <Link to={to} className="flex min-w-0 items-center text-[17px] text-primary active:opacity-60">
+    <div className="-mx-2 flex h-12 items-center justify-between gap-2">
+      <Link to={to} className="flex h-11 min-w-0 items-center pr-3 text-[17px] text-primary active:opacity-60">
         <svg viewBox="0 0 12 20" className="mr-1 h-[21px] w-3 shrink-0" aria-hidden="true">
           <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>

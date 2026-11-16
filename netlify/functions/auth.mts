@@ -1,8 +1,32 @@
 import type { Config } from "@netlify/functions";
-import { currentUser, endSession, hashPassword, startSession, verifyPassword, type User } from "../lib/auth";
+import {
+  currentUser,
+  endOtherSessions,
+  endSession,
+  forgetSessions,
+  hashPassword,
+  requireUser,
+  startSession,
+  verifyPassword,
+  type User,
+} from "../lib/auth";
 import { HttpError, body, handler, json, sql, text } from "../lib/http";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const newPassword = (value: unknown, label = "Das Passwort") => {
+  const password = typeof value === "string" ? value : "";
+  if (password.length < 8) throw new HttpError(400, `${label} braucht mindestens 8 Zeichen.`);
+  if (password.length > 200) throw new HttpError(400, `${label} ist zu lang.`);
+  return password;
+};
+
+/** Confirms the signed-in user's current password before a sensitive change. */
+async function confirmPassword(userId: string, value: unknown) {
+  const rows = await sql()<{ password_hash: string }>`SELECT password_hash FROM users WHERE id = ${userId}`;
+  const ok = typeof value === "string" && rows[0] && (await verifyPassword(value, rows[0].password_hash));
+  if (!ok) throw new HttpError(403, "Das aktuelle Passwort stimmt nicht.");
+}
 
 const credentials = (data: Record<string, unknown>) => {
   const email = text(data.email, "E-Mail", 254).toLowerCase();
@@ -19,6 +43,34 @@ export default handler(async (req, context) => {
   if (req.method === "GET" && action === "me") {
     return json({ user: await currentUser(context) });
   }
+
+  // ---- account self-service (signed in)
+  if (action === "profile" && req.method === "PUT") {
+    const user = await requireUser(context);
+    const username = text((await body(req)).username, "Benutzername", 30, 2);
+    await sql()`UPDATE users SET username = ${username} WHERE id = ${user.id}`;
+    forgetSessions();
+    return json({ user: { ...user, username } });
+  }
+  if (action === "password" && req.method === "PUT") {
+    const user = await requireUser(context);
+    const data = await body(req);
+    await confirmPassword(user.id, data.current);
+    const hash = await hashPassword(newPassword(data.next, "Das neue Passwort"));
+    await sql()`UPDATE users SET password_hash = ${hash} WHERE id = ${user.id}`;
+    await endOtherSessions(context, user.id);
+    return json({ ok: true });
+  }
+  if (action === "account" && req.method === "DELETE") {
+    const user = await requireUser(context);
+    await confirmPassword(user.id, (await body(req)).password);
+    // Logbook, likes and playlists go with the account; walls and boulders stay for everyone else.
+    await sql()`DELETE FROM users WHERE id = ${user.id}`;
+    await endSession(context);
+    forgetSessions();
+    return json({ ok: true });
+  }
+
   if (req.method !== "POST") throw new HttpError(405, "Methode nicht erlaubt.");
 
   if (action === "logout") {

@@ -52,6 +52,16 @@ export const api: Api = {
     const body = send("POST", { email, password, username });
     notify((await request<{ user: ApiUser }>("/api/auth/signup", body, false)).user);
   },
+  async updateUsername(username) {
+    notify((await request<{ user: ApiUser }>("/api/auth/profile", send("PUT", { username }))).user);
+  },
+  async changePassword(current, next) {
+    await request("/api/auth/password", send("PUT", { current, next }), false);
+  },
+  async deleteAccount(password) {
+    await request("/api/auth/account", send("DELETE", { password }), false);
+    notify(null);
+  },
   async signOut() {
     await request("/api/auth/logout", send("POST")).catch(() => undefined);
     notify(null);
@@ -111,6 +121,9 @@ export const api: Api = {
   adminOverview: () => request<{ users: AdminUser[]; gyms: Gym[]; boulders: Boulder[] }>("/api/admin/overview"),
   async adminDeleteUser(id) {
     await request(`/api/admin/users/${id}`, send("DELETE"));
+  },
+  async adminSetPassword(id, password) {
+    await request(`/api/admin/users/${id}`, send("PUT", { password }));
   },
   async adminSetAdmin(id, isAdmin) {
     await request(`/api/admin/users/${id}`, send("PUT", { is_admin: isAdmin }));

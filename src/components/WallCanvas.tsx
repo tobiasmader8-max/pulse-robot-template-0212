@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Minus, Plus } from "lucide-react";
 import { HOLD_META } from "@/lib/holds";
+import { useRingShapes } from "@/lib/prefs";
 import type { Hold } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +40,10 @@ const HoldRing = memo(function HoldRing({
   selected,
   motion,
   delay,
+  shapes,
 }: {
+  /** Mark hold types by shape as well as colour. */
+  shapes: boolean;
   hold: Hold;
   imgW: number;
   imgH: number;
@@ -55,7 +59,11 @@ const HoldRing = memo(function HoldRing({
   const sw = imgW * 0.0045;
   const badge = Math.max(r * 0.42, imgW * 0.013);
   const offset = r * 0.7071;
-  const draw = motion === "draw" ? { pathLength: 1, className: "ring-draw" } : {};
+  // A dashed ring cannot use the dash-based draw animation, so it fades in instead.
+  const dashed = shapes && hold.type === "foot";
+  const draw = motion !== "draw" ? {} : dashed ? { className: "ring-badge" } : { pathLength: 1, className: "ring-draw" };
+  const dash = dashed ? { strokeDasharray: `${sw * 2.4} ${sw * 2}` } : {};
+  const outer = r + sw * 2.6;
   return (
     <g
       data-hold={hold.id}
@@ -67,7 +75,30 @@ const HoldRing = memo(function HoldRing({
     >
       <circle cx={cx} cy={cy} r={r + sw} fill="transparent" />
       <circle cx={cx} cy={cy} r={r} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...draw} />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={meta.color} strokeWidth={sw} {...draw} />
+      <circle cx={cx} cy={cy} r={r} fill="none" stroke={meta.color} strokeWidth={sw} {...dash} {...draw} />
+      {shapes && hold.type === "start" && (
+        <>
+          <circle cx={cx} cy={cy} r={outer} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...draw} />
+          <circle cx={cx} cy={cy} r={outer} fill="none" stroke={meta.color} strokeWidth={sw} {...draw} />
+        </>
+      )}
+      {shapes && hold.type === "top" && (
+        <g className={motion === "draw" ? "ring-badge" : undefined}>
+          <circle cx={cx - offset} cy={cy - offset} r={badge} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
+          <text
+            x={cx - offset}
+            y={cy - offset}
+            fill={meta.text}
+            fontSize={badge * 1.3}
+            fontWeight={800}
+            textAnchor="middle"
+            dominantBaseline="central"
+            style={{ pointerEvents: "none", userSelect: "none" }}
+          >
+            T
+          </text>
+        </g>
+      )}
       {selected && (
         <circle
           cx={cx}
@@ -124,6 +155,7 @@ export default function WallCanvas({
   onMove,
   className,
 }: Props) {
+  const shapes = useRingShapes();
   const wrapRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
@@ -305,6 +337,7 @@ export default function WallCanvas({
                   imgW={width}
                   imgH={height}
                   selected={editable === true && h.id === selectedId}
+                  shapes={shapes}
                   motion={editable ? "pop" : "draw"}
                   delay={delays?.get(h.id) ?? 0}
                 />
@@ -320,7 +353,7 @@ export default function WallCanvas({
           aria-label="Herauszoomen"
           disabled={zoom <= 1}
           onClick={() => stepZoom(1 / 1.6)}
-          className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
+          className="flex h-11 w-11 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
           <Minus className="h-4 w-4" strokeWidth={2.5} />
         </button>
@@ -330,7 +363,7 @@ export default function WallCanvas({
           aria-label="Hineinzoomen"
           disabled={zoom >= MAX_ZOOM}
           onClick={() => stepZoom(1.6)}
-          className="flex h-9 w-10 items-center justify-center active:opacity-50 disabled:opacity-30"
+          className="flex h-11 w-11 items-center justify-center active:opacity-50 disabled:opacity-30"
         >
           <Plus className="h-4 w-4" strokeWidth={2.5} />
         </button>

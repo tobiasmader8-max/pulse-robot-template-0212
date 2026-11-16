@@ -29,7 +29,7 @@ export default function Segmented<T extends string>({ value, onChange, options, 
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cn("relative h-8 rounded-[7px] px-2 text-[13px] font-medium", o.value === value && "font-semibold")}
+          className={cn("tap relative h-8 rounded-[7px] px-2 text-[13px] font-medium", o.value === value && "font-semibold")}
         >
           {o.label}
         </button>

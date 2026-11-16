@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -349,7 +348,7 @@ export default function WallDetail() {
             <Pencil />
           </Button>
         )}
-        {(w.created_by === user?.id || user?.is_admin) && (
+        {w.created_by === user?.id && !user?.is_admin && (
           <ConfirmDelete
             title="Wand löschen?"
             description="Das Foto, alle Boulder dieser Wand und deren Begehungen werden endgültig gelöscht."
@@ -360,10 +359,10 @@ export default function WallDetail() {
             </Button>
           </ConfirmDelete>
         )}
-        <Button asChild size="sm" className="hidden sm:inline-flex">
+        <Button asChild size="sm">
           <Link to={`/wall/${w.id}/new`}>
             <Plus strokeWidth={2.6} />
-            Neuer Boulder
+            Boulder
           </Link>
         </Button>
       </NavRow>
@@ -371,7 +370,7 @@ export default function WallDetail() {
       <h1 className="title-large mt-1 break-words">{w.name}</h1>
 
       <div className="mt-4 flex gap-2">
-        <label className="flex h-10 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-secondary px-3.5">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-secondary px-3.5">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
           <input
             type="search"
@@ -387,7 +386,7 @@ export default function WallDetail() {
           onClick={() => setFilterOpen(true)}
           aria-label={filters ? `Filter, ${filters} aktiv` : "Filter"}
           className={cn(
-            "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+            "relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full",
             filters ? "glass-prominent" : "glass text-foreground",
           )}
         >
@@ -452,19 +451,6 @@ export default function WallDetail() {
         </>
       )}
 
-      {total > 0 &&
-        // Portalled so the page's entrance transform does not shift this fixed button.
-        createPortal(
-          <Link
-            to={`/wall/${w.id}/new`}
-            className="glass-prominent fixed bottom-[calc(env(safe-area-inset-bottom)+66px)] right-4 z-20 flex h-[52px] items-center gap-1.5 rounded-full px-5 text-[17px] font-semibold sm:hidden"
-          >
-            <Plus className="h-5 w-5" strokeWidth={2.6} />
-            Boulder
-          </Link>,
-          document.body,
-        )}
-
       {user?.is_admin && (
         <EditSheet
           title="Wand bearbeiten"
@@ -484,6 +470,12 @@ export default function WallDetail() {
             const updated = await api.renameWall(w.id, v.name);
             queryClient.setQueryData(["wall", w.id], updated);
             await queryClient.invalidateQueries();
+          }}
+          danger={{
+            label: "Wand löschen",
+            title: "Wand löschen?",
+            description: "Das Foto, alle Boulder dieser Wand und deren Begehungen werden endgültig gelöscht.",
+            onConfirm: remove,
           }}
         />
       )}
