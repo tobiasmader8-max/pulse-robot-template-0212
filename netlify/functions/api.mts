@@ -509,6 +509,16 @@ async function admin(req: Request, user: User, section?: string, id?: string) {
     }));
     return json({ users, gyms: gymList, boulders: await selectBoulders(user) });
   }
+  if (section === "boulders" && id && req.method === "PUT") {
+    // Hands a boulder to another account, e.g. when it was set on someone else's phone.
+    uuid(id, "Boulder");
+    const owner = (await body(req)).created_by;
+    if (typeof owner !== "string") throw new HttpError(400, "Wähle ein Konto aus.");
+    uuid(owner, "Konto");
+    one(await sql()`SELECT id FROM users WHERE id = ${owner}`, "Konto");
+    one(await sql()`UPDATE boulders SET created_by = ${owner} WHERE id = ${id} RETURNING id`, "Boulder");
+    return json({ ok: true });
+  }
   if (section === "users" && id) {
     uuid(id, "Konto");
     if (id === user.id) throw new HttpError(400, "Dein eigenes Konto kannst du hier nicht ändern.");

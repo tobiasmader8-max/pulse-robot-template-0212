@@ -203,5 +203,6 @@ export interface Api {
   adminSetGymAdmin(gymId: string, userId: string, isAdmin: boolean): Promise<void>;
   adminDeleteUser(id: string): Promise<void>;
   adminSetAdmin(id: string, isAdmin: boolean): Promise<void>;
+  adminSetCreator(boulderId: string, userId: string): Promise<void>;
   adminSetPassword(id: string, password: string): Promise<void>;
 }

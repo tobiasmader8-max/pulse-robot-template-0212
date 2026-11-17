@@ -133,6 +133,9 @@ export const api: Api = {
   async adminSetPassword(id, password) {
     await request(`/api/admin/users/${id}`, send("PUT", { password }));
   },
+  async adminSetCreator(boulderId, userId) {
+    await request(`/api/admin/boulders/${boulderId}`, send("PUT", { created_by: userId }));
+  },
   async adminSetAdmin(id, isAdmin) {
     await request(`/api/admin/users/${id}`, send("PUT", { is_admin: isAdmin }));
   },

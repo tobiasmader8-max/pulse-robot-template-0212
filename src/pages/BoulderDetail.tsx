@@ -440,7 +440,18 @@ export default function BoulderDetail() {
   const [attempts, setAttempts] = useState(
     () => attemptCounts.get(boulderId) ?? 0,
   );
-  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  /** The swipe in progress: start point, locked axis, and the finger's latest position and speed. */
+  const touch = useRef<{
+    x: number;
+    y: number;
+    axis: "x" | "y" | null;
+    dx: number;
+    lastX: number;
+    lastT: number;
+    v: number;
+  } | null>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
   const entered = navDirection(location.pathname);
   /** Bumped after a successful log to replay the send animation. */
   const [sends, setSends] = useState(0);
@@ -525,26 +536,73 @@ export default function BoulderDetail() {
     return () => window.removeEventListener("keydown", onKey);
   }, [go, sheet]);
 
+  /** Moves the page with the finger; transforms only, so the swipe never waits on React. */
+  const setOffset = (x: number, transition = "none") => {
+    const el = pageRef.current;
+    if (!el) return;
+    el.style.transition = transition;
+    el.style.transform = x ? `translate3d(${x}px,0,0)` : "";
+  };
+  const settle = () => setOffset(0, "transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1)");
+
   const onTouchStart = (e: TouchEvent) => {
     const zoomed = (e.target as Element).closest('[data-zoomed="true"]');
-    touch.current =
-      !sheet && e.touches.length === 1 && !zoomed
-        ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
-        : null;
-  };
-  const onTouchEnd = (e: TouchEvent) => {
-    const start = touch.current;
-    touch.current = null;
-    if (!start || e.touches.length > 0) return;
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-    if (
-      Math.abs(dx) < 56 ||
-      Math.abs(dx) < Math.abs(dy) * 1.8 ||
-      Date.now() - start.t > 700
-    )
+    if (leaving.current || sheet || zoomed || e.touches.length !== 1 || !canSwipe) {
+      if (touch.current?.axis === "x") settle();
+      touch.current = null;
       return;
-    go(dx < 0 ? "next" : "prev");
+    }
+    const { clientX: x, clientY: y } = e.touches[0];
+    touch.current = { x, y, axis: null, dx: 0, lastX: x, lastT: performance.now(), v: 0 };
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    const s = touch.current;
+    if (!s) return;
+    if (e.touches.length !== 1) {
+      // A second finger means a pinch: hand the gesture back to the photo.
+      if (s.axis === "x") settle();
+      touch.current = null;
+      return;
+    }
+    const { clientX: x, clientY: y } = e.touches[0];
+    const dx = x - s.x;
+    const dy = y - s.y;
+    if (!s.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      s.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? "x" : "y";
+      if (s.axis === "x") setSwipeHint(false);
+    }
+    if (s.axis !== "x") return;
+    const now = performance.now();
+    s.v = (x - s.lastX) / Math.max(1, now - s.lastT);
+    s.lastX = x;
+    s.lastT = now;
+    s.dx = dx;
+    // Past the first or last boulder the page only gives a little, like a rubber band.
+    setOffset((dx < 0 ? nextId : prevId) ? dx : dx * 0.25);
+  };
+  const onTouchEnd = () => {
+    const s = touch.current;
+    touch.current = null;
+    if (!s || s.axis !== "x") return;
+    const width = pageRef.current?.offsetWidth ?? window.innerWidth;
+    const dir = s.dx < 0 ? "next" : "prev";
+    // A flick counts only if the finger was still moving fast when it let go.
+    const moving = performance.now() - s.lastT < 80;
+    const fling = moving && Math.abs(s.v) > 0.5 && Math.sign(s.v) === Math.sign(s.dx);
+    if (!(dir === "next" ? nextId : prevId) || !(Math.abs(s.dx) > width * 0.25 || fling)) {
+      settle();
+      return;
+    }
+    // Carry on at the finger's speed (at least a brisk pace), then the next boulder slides in.
+    leaving.current = true;
+    const speed = Math.max(Math.abs(s.v), 2.4);
+    const duration = Math.round(Math.min(170, Math.max(90, (width - Math.abs(s.dx)) / speed)));
+    setOffset(s.dx < 0 ? -width : width, `transform ${duration}ms cubic-bezier(0.3, 0.6, 0.6, 1)`);
+    window.setTimeout(() => {
+      leaving.current = false;
+      go(dir);
+    }, duration);
   };
 
   if (boulder.isLoading || (wall.isLoading && !wall.data))
@@ -610,7 +668,9 @@ export default function BoulderDetail() {
     <div
       className="flex h-[100dvh] flex-col overflow-hidden"
       onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
+      onTouchCancel={onTouchEnd}
     >
       <header className="flex h-12 shrink-0 items-center px-1 pt-[var(--safe-top)] [box-sizing:content-box]">
         <Link
@@ -674,6 +734,7 @@ export default function BoulderDetail() {
 
       <div
         key={b.id}
+        ref={pageRef}
         className={cn(
           "flex min-h-0 flex-1 flex-col",
           nav.dir === "next" && "slide-from-right",

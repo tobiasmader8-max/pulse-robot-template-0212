@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, KeyRound, Trash2, UserCog } from "lucide-react";
+import { Check, KeyRound, Search, Trash2, UserCog, UserPen } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage, formatDate } from "@/lib/holds";
@@ -42,6 +42,8 @@ export default function Admin() {
   const [tab, setTab] = useState<Tab>("users");
   const [resetFor, setResetFor] = useState<{ id: string; username: string } | null>(null);
   const [adminsFor, setAdminsFor] = useState<string | null>(null);
+  const [ownerFor, setOwnerFor] = useState<string | null>(null);
+  const [ownerQuery, setOwnerQuery] = useState("");
   const overview = useQuery({
     queryKey: ["admin"],
     queryFn: () => api.adminOverview(),
@@ -133,12 +135,25 @@ export default function Admin() {
                   boulder={b}
                   detail={`${b.creator_name} · ${b.gym_name} · ${b.wall_name}`}
                   action={
-                    <DeleteButton
-                      label={`${b.name} löschen`}
-                      title={`„${b.name}“ löschen?`}
-                      description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
-                      onConfirm={() => run(() => api.deleteBoulder(b.id), "Boulder gelöscht")}
-                    />
+                    <div className="flex shrink-0 items-center">
+                      <button
+                        onClick={() => {
+                          setOwnerQuery("");
+                          setOwnerFor(b.id);
+                        }}
+                        aria-label={`Ersteller von ${b.name} ändern`}
+                        title="Ersteller ändern"
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-primary active:bg-secondary"
+                      >
+                        <UserPen className="h-[18px] w-[18px]" />
+                      </button>
+                      <DeleteButton
+                        label={`${b.name} löschen`}
+                        title={`„${b.name}“ löschen?`}
+                        description="Der Boulder und alle zugehörigen Begehungen werden endgültig gelöscht."
+                        onConfirm={() => run(() => api.deleteBoulder(b.id), "Boulder gelöscht")}
+                      />
+                    </div>
                   }
                 />
               ))}
@@ -196,6 +211,64 @@ export default function Admin() {
           )}
         </>
       )}
+      {(() => {
+        const boulder = data?.boulders.find((b) => b.id === ownerFor);
+        const q = ownerQuery.trim().toLowerCase();
+        const people = (data?.users ?? []).filter(
+          (u) => !q || u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+        );
+        return (
+          <Dialog open={!!boulder} onOpenChange={(open) => !open && setOwnerFor(null)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Ersteller ändern</DialogTitle>
+                <DialogDescription>
+                  {boulder ? `„${boulder.name}“` : ""} wird der gewählten Person zugeordnet. Sie kann ihn danach bearbeiten
+                  und löschen.
+                </DialogDescription>
+              </DialogHeader>
+              <label className="flex h-11 items-center gap-2 rounded-[10px] bg-secondary px-3">
+                <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={ownerQuery}
+                  onChange={(e) => setOwnerQuery(e.target.value)}
+                  placeholder="Name oder E-Mail suchen"
+                  aria-label="Konto suchen"
+                  className="min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-muted-foreground"
+                />
+              </label>
+              <ul className="ios-list max-h-[50dvh] overflow-y-auto">
+                {people.map((u) => {
+                  const current = boulder?.created_by === u.id;
+                  return (
+                    <li key={u.id}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={current}
+                        onClick={() => {
+                          if (!boulder || current) return;
+                          setOwnerFor(null);
+                          run(() => api.adminSetCreator(boulder.id, u.id), `${u.username} ist jetzt Ersteller`);
+                        }}
+                        className="flex min-h-[52px] w-full items-center gap-3 px-4 py-1.5 text-left active:bg-secondary"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[17px]">{u.username}</span>
+                          <span className="block truncate text-[13px] text-muted-foreground">{u.email}</span>
+                        </span>
+                        <Check className={current ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-0"} strokeWidth={3} />
+                      </button>
+                    </li>
+                  );
+                })}
+                {people.length === 0 && <li className="px-4 py-3 text-[15px] text-muted-foreground">Kein Konto gefunden.</li>}
+              </ul>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
       {(() => {
         const gym = data?.gyms.find((g) => g.id === adminsFor);
         return (

@@ -297,10 +297,10 @@
 
 @layer utilities {
   .slide-from-right {
-    animation: slide-from-right 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slide-from-right 280ms cubic-bezier(0.2, 0.85, 0.25, 1);
   }
   .slide-from-left {
-    animation: slide-from-left 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: slide-from-left 280ms cubic-bezier(0.2, 0.85, 0.25, 1);
   }
   @media (prefers-reduced-motion: reduce) {
     .slide-from-right,
@@ -490,14 +490,12 @@
 
 @keyframes slide-from-right {
   from {
-    transform: translateX(28%);
-    opacity: 0.4;
+    transform: translate3d(100%, 0, 0);
   }
 }
 @keyframes slide-from-left {
   from {
-    transform: translateX(-28%);
-    opacity: 0.4;
+    transform: translate3d(-100%, 0, 0);
   }
 }
 
