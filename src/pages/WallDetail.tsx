@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { GRADES, KINDS, errorMessage, gradeIndex } from "@/lib/holds";
 import { rememberWall } from "@/lib/prefs";
+import GlossaryLink from "@/components/Glossary";
 import type { Boulder, BoulderKind } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
@@ -113,7 +114,10 @@ function FilterSheet({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Filter und Sortierung</DialogTitle>
-          <DialogDescription>Grenze die Liste ein und lege die Reihenfolge fest.</DialogDescription>
+          <DialogDescription>
+            Grenze die Liste ein und lege die Reihenfolge fest.{" "}
+            <GlossaryLink className="inline-flex items-center gap-1 align-baseline text-primary active:opacity-60" />
+          </DialogDescription>
         </DialogHeader>
 
         <div>

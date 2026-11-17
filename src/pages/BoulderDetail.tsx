@@ -45,6 +45,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { GradeText, KindTag, NoMatchIcon, Stars } from "@/components/BoulderMeta";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import GlossaryLink from "@/components/Glossary";
 import Legend, { ErrorNote, StyleTag } from "@/components/Legend";
 import SaveSheet from "@/components/SaveSheet";
 import Segmented from "@/components/Segmented";
@@ -64,8 +65,34 @@ const ICON_BUTTON =
 const BAR_BUTTON =
   "glass flex h-12 w-12 items-center justify-center rounded-full";
 
-/** Attempts counted in this session, kept while swiping between boulders. */
-const attemptCounts = new Map<string, number>();
+/**
+ * Attempts counted today, per boulder. Kept on the device, because iOS often reloads a home-screen app
+ * while the phone lies locked on the mat between attempts.
+ */
+const ATTEMPTS_KEY = "spraylog-attempts";
+const attemptCounts = {
+  read(): Record<string, number> {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ATTEMPTS_KEY) ?? "null") as { day: string; counts: Record<string, number> } | null;
+      return saved?.day === today() ? saved.counts : {};
+    } catch {
+      return {};
+    }
+  },
+  get(id: string): number | undefined {
+    return this.read()[id];
+  },
+  set(id: string, n: number) {
+    const counts = { ...this.read() };
+    if (n > 0) counts[id] = n;
+    else delete counts[id];
+    try {
+      localStorage.setItem(ATTEMPTS_KEY, JSON.stringify({ day: today(), counts }));
+    } catch {
+      // storage unavailable: the count lasts until the app reloads
+    }
+  },
+};
 
 interface NavState {
   ids?: string[];
@@ -336,6 +363,7 @@ function DetailsSheet({
             <KindTag kind={b.kind} />
           </p>
           <Legend holds={b.holds} />
+          <GlossaryLink className="mt-1 flex h-9 items-center gap-1.5 text-[13px] text-primary active:opacity-60" />
           {b.description && (
             <p className="mt-3 whitespace-pre-line text-[15px]">
               {b.description}
@@ -383,13 +411,19 @@ function DetailsSheet({
                       </p>
                     )}
                     {b.can_moderate && a.user_id !== user?.id && (a.notes || a.rating || a.suggested_grade) && (
-                      <button
-                        type="button"
-                        onClick={() => moderate(a)}
-                        className="text-danger mt-1 flex h-9 items-center text-[13px] active:opacity-60"
+                      <ConfirmDelete
+                        title="Kommentar und Bewertung entfernen?"
+                        description={`Von ${a.user_name}. Die Begehung selbst bleibt im Logbuch.`}
+                        confirmLabel="Entfernen"
+                        onConfirm={() => moderate(a)}
                       >
-                        Kommentar und Bewertung entfernen
-                      </button>
+                        <button
+                          type="button"
+                          className="text-danger mt-1 flex h-9 items-center text-[13px] active:opacity-60"
+                        >
+                          Kommentar und Bewertung entfernen
+                        </button>
+                      </ConfirmDelete>
                     )}
                   </div>
                   {a.user_id === user?.id ? (

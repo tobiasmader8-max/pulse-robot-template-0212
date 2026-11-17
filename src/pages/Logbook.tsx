@@ -84,7 +84,7 @@ export default function Logbook() {
         <div className="mt-14 flex flex-col items-center px-6 text-center">
           <h2 className="text-[22px] font-bold">Noch keine Einträge</h2>
           <p className="mt-1 max-w-[18rem] text-[15px] text-muted-foreground">
-            Öffne einen Boulder und tippe auf „Begehung loggen“.
+            Öffne einen Boulder und tippe unten auf den Haken.
           </p>
           <Button asChild className="mt-6">
             <Link to="/">Zu den Hallen</Link>

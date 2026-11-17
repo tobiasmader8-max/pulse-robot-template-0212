@@ -75,7 +75,7 @@ export default function Saved() {
       {playlists.isLoading && <Spinner />}
       {playlists.data?.length === 0 && (
         <p className="mt-1.5 rounded-xl bg-card px-4 py-3 text-[15px] text-muted-foreground">
-          Noch keine Playlist. Lege eine an oder tippe bei einem Boulder auf „Sichern“.
+          Noch keine Playlist. Lege eine an oder tippe bei einem Boulder oben rechts auf das Lesezeichen.
         </p>
       )}
       {!!playlists.data?.length && (

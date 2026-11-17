@@ -71,7 +71,7 @@ export default function PlaylistPage() {
             <p className="mt-5 rounded-xl bg-card px-4 py-3 text-[15px] text-muted-foreground">
               {isLikes
                 ? "Tippe bei einem Boulder auf das Herz, dann erscheint er hier."
-                : "Tippe bei einem Boulder auf „Sichern“, um ihn hier abzulegen."}
+                : "Tippe bei einem Boulder auf das Lesezeichen oben rechts, um ihn hier abzulegen."}
             </p>
           ) : (
             <ul className="ios-list mt-5" style={LIST_INSET}>

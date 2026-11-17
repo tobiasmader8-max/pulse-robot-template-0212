@@ -225,7 +225,7 @@ export default function BoulderEditor() {
         <div className="min-w-0 text-center">
           <h1 className="truncate text-[17px] font-semibold leading-tight">{editId ? "Boulder bearbeiten" : "Neuer Boulder"}</h1>
           <p className="truncate text-[11px] leading-tight text-muted-foreground">
-            {w.name} · {holds.length} {holds.length === 1 ? "Ring" : "Ringe"}
+            {w.name} · {holds.length} {holds.length === 1 ? "Griff" : "Griffe"}
           </p>
         </div>
         <button
@@ -331,7 +331,7 @@ export default function BoulderEditor() {
             <button
               type="button"
               onClick={removeSelected}
-              aria-label="Ring löschen"
+              aria-label="Griff entfernen"
               className="text-danger -mr-2 flex h-11 w-11 shrink-0 items-center justify-center active:opacity-50"
             >
               <Trash2 className="h-5 w-5" />
@@ -340,7 +340,9 @@ export default function BoulderEditor() {
         ) : (
           <p className="flex h-[56px] items-center justify-center px-4 text-center text-[13px] text-muted-foreground">
             {holds.length > 0
-              ? "Ring antippen, dann verschieben, Größe oder Nummer ändern"
+              ? holds.some((h) => !h.pts)
+                ? "Griff antippen, um Farbe oder Nummer zu ändern; Ringe auch verschieben und skalieren"
+                : "Griff antippen, um Farbe oder Nummer zu ändern"
               : "Start, Griffe, Tritte und Top in eigenen Farben markieren"}
           </p>
         )}
@@ -373,8 +375,8 @@ export default function BoulderEditor() {
           <button
             type="button"
             aria-pressed={numbering}
-            aria-label="Neue Ringe automatisch nummerieren"
-            title="Neue Ringe automatisch nummerieren"
+            aria-label="Neue Griffe automatisch nummerieren"
+            title="Neue Griffe automatisch nummerieren"
             onClick={() => setNumbering((v) => !v)}
             className={cn(
               "flex h-11 w-11 shrink-0 items-center justify-center rounded-full",

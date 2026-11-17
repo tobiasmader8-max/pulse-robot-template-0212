@@ -6,10 +6,13 @@ interface Props {
   description: string;
   onConfirm: () => void;
   children: ReactNode;
+  /** Label of the confirming button; red unless `destructive` is false. */
+  confirmLabel?: string;
+  destructive?: boolean;
 }
 
 /** iOS-style alert with a destructive confirmation. */
-export default function ConfirmDelete({ title, description, onConfirm, children }: Props) {
+export default function ConfirmDelete({ title, description, onConfirm, children, confirmLabel = "Löschen", destructive = true }: Props) {
   return (
     <Alert.Root>
       <Alert.Trigger asChild>{children}</Alert.Trigger>
@@ -24,8 +27,11 @@ export default function ConfirmDelete({ title, description, onConfirm, children 
             <Alert.Cancel className="h-11 border-r border-border/70 text-[17px] text-primary active:bg-secondary">
               Abbrechen
             </Alert.Cancel>
-            <Alert.Action onClick={onConfirm} className="text-danger h-11 text-[17px] font-semibold active:bg-secondary">
-              Löschen
+            <Alert.Action
+              onClick={onConfirm}
+              className={`${destructive ? "text-danger" : "text-primary"} h-11 text-[17px] font-semibold active:bg-secondary`}
+            >
+              {confirmLabel}
             </Alert.Action>
           </div>
         </Alert.Content>

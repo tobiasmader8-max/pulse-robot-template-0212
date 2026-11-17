@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { NavRow } from "@/components/AppLayout";
 import BoulderRow, { LIST_INSET } from "@/components/BoulderRow";
 import ConfirmDelete from "@/components/ConfirmDelete";
+import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
@@ -44,6 +45,8 @@ export default function Admin() {
   const [adminsFor, setAdminsFor] = useState<string | null>(null);
   const [ownerFor, setOwnerFor] = useState<string | null>(null);
   const [ownerQuery, setOwnerQuery] = useState("");
+  /** The account picked in "Ersteller ändern", applied only after an explicit confirmation. */
+  const [ownerPick, setOwnerPick] = useState<string | null>(null);
   const overview = useQuery({
     queryKey: ["admin"],
     queryFn: () => api.adminOverview(),
@@ -63,6 +66,22 @@ export default function Admin() {
   };
 
   const data = overview.data;
+
+  /** Gym-admin rights change at once, so each change offers an immediate undo. */
+  const toggleGymAdmin = async (gymId: string, userId: string, name: string, on: boolean) => {
+    try {
+      await api.adminSetGymAdmin(gymId, userId, on);
+      await queryClient.invalidateQueries();
+      toast(on ? `${name} ist jetzt Hallen-Admin` : `${name} ist kein Hallen-Admin mehr`, {
+        action: {
+          label: "Rückgängig",
+          onClick: () => run(() => api.adminSetGymAdmin(gymId, userId, !on), "Rückgängig gemacht"),
+        },
+      });
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
 
   return (
     <>
@@ -95,14 +114,23 @@ export default function Admin() {
                 </div>
                 {u.id !== user.id && (
                   <>
-                    <button
-                      onClick={() =>
+                    <ConfirmDelete
+                      title={u.is_admin ? `${u.username} das Admin-Recht entziehen?` : `${u.username} zum Admin machen?`}
+                      description={
+                        u.is_admin
+                          ? "Die Person kann danach keine Konten, Hallen oder fremden Boulder mehr verwalten."
+                          : "Admins dürfen alles: Konten, Hallen und alle Boulder löschen und andere zu Admins machen."
+                      }
+                      confirmLabel={u.is_admin ? "Entziehen" : "Zum Admin machen"}
+                      destructive={u.is_admin}
+                      onConfirm={() =>
                         run(() => api.adminSetAdmin(u.id, !u.is_admin), u.is_admin ? "Admin-Recht entzogen" : "Zum Admin gemacht")
                       }
-                      className="flex h-11 shrink-0 items-center px-2 text-[15px] text-primary active:opacity-60"
                     >
-                      {u.is_admin ? "Admin entziehen" : "Admin geben"}
-                    </button>
+                      <button className="flex h-11 shrink-0 items-center px-2 text-[15px] text-primary active:opacity-60">
+                        {u.is_admin ? "Admin entziehen" : "Admin geben"}
+                      </button>
+                    </ConfirmDelete>
                     <button
                       onClick={() => setResetFor({ id: u.id, username: u.username })}
                       aria-label={`Neues Passwort für ${u.username} setzen`}
@@ -139,6 +167,7 @@ export default function Admin() {
                       <button
                         onClick={() => {
                           setOwnerQuery("");
+                          setOwnerPick(null);
                           setOwnerFor(b.id);
                         }}
                         aria-label={`Ersteller von ${b.name} ändern`}
@@ -217,6 +246,7 @@ export default function Admin() {
         const people = (data?.users ?? []).filter(
           (u) => !q || u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
         );
+        const pick = data?.users.find((u) => u.id === ownerPick);
         return (
           <Dialog open={!!boulder} onOpenChange={(open) => !open && setOwnerFor(null)}>
             <DialogContent>
@@ -241,30 +271,42 @@ export default function Admin() {
               <ul className="ios-list max-h-[50dvh] overflow-y-auto">
                 {people.map((u) => {
                   const current = boulder?.created_by === u.id;
+                  const picked = (ownerPick ?? boulder?.created_by) === u.id;
                   return (
                     <li key={u.id}>
                       <button
                         type="button"
                         role="radio"
-                        aria-checked={current}
-                        onClick={() => {
-                          if (!boulder || current) return;
-                          setOwnerFor(null);
-                          run(() => api.adminSetCreator(boulder.id, u.id), `${u.username} ist jetzt Ersteller`);
-                        }}
+                        aria-checked={picked}
+                        onClick={() => setOwnerPick(current ? null : u.id)}
                         className="flex min-h-[52px] w-full items-center gap-3 px-4 py-1.5 text-left active:bg-secondary"
                       >
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[17px]">{u.username}</span>
+                          <span className="block truncate text-[17px]">
+                            {u.username}
+                            {current && <span className="text-muted-foreground"> · aktuell</span>}
+                          </span>
                           <span className="block truncate text-[13px] text-muted-foreground">{u.email}</span>
                         </span>
-                        <Check className={current ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-0"} strokeWidth={3} />
+                        <Check className={picked ? "h-5 w-5 text-primary" : "h-5 w-5 opacity-0"} strokeWidth={3} />
                       </button>
                     </li>
                   );
                 })}
                 {people.length === 0 && <li className="px-4 py-3 text-[15px] text-muted-foreground">Kein Konto gefunden.</li>}
               </ul>
+              <Button
+                size="lg"
+                className="w-full"
+                disabled={!boulder || !pick}
+                onClick={() => {
+                  if (!boulder || !pick) return;
+                  setOwnerFor(null);
+                  run(() => api.adminSetCreator(boulder.id, pick.id), `${pick.username} ist jetzt Ersteller`);
+                }}
+              >
+                {pick && boulder ? `An ${pick.username} übertragen` : "Konto auswählen"}
+              </Button>
             </DialogContent>
           </Dialog>
         );
@@ -290,7 +332,7 @@ export default function Admin() {
                         type="button"
                         role="checkbox"
                         aria-checked={on}
-                        onClick={() => gym && run(() => api.adminSetGymAdmin(gym.id, u.id, !on), on ? "Als Hallen-Admin entfernt" : "Zum Hallen-Admin gemacht")}
+                        onClick={() => gym && toggleGymAdmin(gym.id, u.id, u.username, !on)}
                         className="flex min-h-[52px] w-full items-center gap-3 px-4 py-1.5 text-left active:bg-secondary"
                       >
                         <span className="min-w-0 flex-1">
