@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronsUpDown, Hash, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { GRADES, HOLD_TYPES, KINDS, errorMessage } from "@/lib/holds";
+import { GRADES, HOLD_META, HOLD_TYPES, KINDS, errorMessage, holdHas } from "@/lib/holds";
 import type { BoulderKind, Hold, HoldType } from "@/lib/types";
 import { bounds, contains } from "@/lib/detect";
 import { useLockScroll } from "@/hooks/useLockScroll";
@@ -47,6 +47,8 @@ export default function BoulderEditor() {
   const [history, setHistory] = useState<Hold[][]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeType, setActiveType] = useState<HoldType>("start");
+  /** The type buttons pick the selected hold's second colour instead of its first. */
+  const [secondMode, setSecondMode] = useState(false);
   const [numbering, setNumbering] = useState(false);
   const [radius, setRadius] = useState(DEFAULT_R);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -94,6 +96,7 @@ export default function BoulderEditor() {
   );
 
   const selected = holds.find((h) => h.id === selectedId) ?? null;
+  useEffect(() => setSecondMode(false), [selectedId]);
   const nextNumber = () => Math.max(0, ...holds.map((h) => h.n ?? 0)) + 1;
 
   // Outlines of the wall that this boulder does not use yet; tapping one picks that hold.
@@ -121,9 +124,27 @@ export default function BoulderEditor() {
     else setHolds(next);
   };
 
+  /** Replaces the selected hold with a copy that has these types; no second type means one colour. */
+  const setTypes = (type: HoldType, type2: HoldType | undefined) => {
+    if (!selected) return;
+    change(
+      holds.map((h) => {
+        if (h.id !== selected.id) return h;
+        const { type2: _drop, ...rest } = h;
+        return type2 && type2 !== type ? { ...rest, type, type2 } : { ...rest, type };
+      }),
+    );
+  };
+
   const pickType = (type: HoldType) => {
+    if (selected && secondMode) {
+      // Tapping the second colour again removes it; the first colour cannot be its own second.
+      if (type !== selected.type) setTypes(selected.type, selected.type2 === type ? undefined : type);
+      setSecondMode(false);
+      return;
+    }
     setActiveType(type);
-    if (selected && selected.type !== type) patchSelected({ type });
+    if (selected && selected.type !== type) setTypes(type, selected.type2 === type ? undefined : selected.type2);
   };
 
   const setNumber = (n: number | undefined) => {
@@ -240,7 +261,20 @@ export default function BoulderEditor() {
       </div>
 
       <footer className="material pb-safe shrink-0 border-t border-border/50">
-        {selected ? (
+        {selected && secondMode ? (
+          <div className="flex h-[56px] items-center gap-2.5 px-4">
+            <span className="min-w-0 flex-1 text-[13px] text-muted-foreground">
+              {selected.type2 ? "Zweite Farbe ändern oder zum Entfernen erneut antippen" : "Zweite Farbe für diesen Griff wählen"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSecondMode(false)}
+              className="-mr-1 flex h-11 shrink-0 items-center px-2 text-[17px] font-semibold text-primary active:opacity-60"
+            >
+              Fertig
+            </button>
+          </div>
+        ) : selected ? (
           <div className="flex h-[56px] items-center gap-2.5 px-4">
             {selected.pts ? (
               <span className="min-w-0 flex-1 text-[13px] text-muted-foreground">Typ unten ändern, nummerieren oder entfernen</span>
@@ -263,6 +297,15 @@ export default function BoulderEditor() {
             <span className="h-5 w-5 shrink-0 rounded-full border-2 border-muted-foreground" aria-hidden="true" />
               </>
             )}
+            <button
+              type="button"
+              onClick={() => setSecondMode(true)}
+              aria-label={selected.type2 ? "Zweite Farbe ändern" : "Zweite Farbe hinzufügen"}
+              title={selected.type2 ? "Zweite Farbe ändern" : "Zweite Farbe hinzufügen"}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary active:opacity-50"
+            >
+              <SplitDot first={HOLD_META[selected.type].color} second={selected.type2 ? HOLD_META[selected.type2].color : undefined} />
+            </button>
             <div className="flex h-11 shrink-0 items-center rounded-xl bg-secondary">
               <button
                 type="button"
@@ -305,16 +348,19 @@ export default function BoulderEditor() {
         <div className="flex items-center gap-2 px-3 pb-2.5">
           <div className="grid min-w-0 flex-1 grid-cols-4 gap-1 rounded-[11px] bg-secondary p-0.5" role="radiogroup" aria-label="Grifftyp">
             {HOLD_TYPES.map(({ type, label, color }) => {
-              const active = (selected?.type ?? activeType) === type;
+              const active = selected && secondMode ? selected.type2 === type : (selected?.type ?? activeType) === type;
+              // While choosing the second colour, the first one is not on offer.
+              const unavailable = !!selected && secondMode && selected.type === type;
               return (
                 <button
                   key={type}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  disabled={unavailable}
                   onClick={() => pickType(type)}
                   className={cn(
-                    "flex h-11 items-center justify-center gap-1.5 rounded-[9px] text-[14px] font-medium transition-colors",
+                    "flex h-11 items-center justify-center gap-1.5 rounded-[9px] text-[14px] font-medium transition-colors disabled:opacity-35",
                     active && "bg-[hsl(var(--segment))] font-semibold shadow-[0_3px_8px_rgba(0,0,0,0.12),0_3px_1px_rgba(0,0,0,0.04)]",
                   )}
                 >
@@ -355,8 +401,8 @@ export default function BoulderEditor() {
           <DialogHeader>
             <DialogTitle>{editId ? "Boulder speichern" : "Boulder benennen"}</DialogTitle>
             <DialogDescription>
-              {HOLD_TYPES.map(({ type, label }) => `${holds.filter((h) => h.type === type).length} ${label}`).join(" · ")}
-              {!holds.some((h) => h.type === "start") && " — Tipp: Es ist noch kein Startgriff markiert."}
+              {HOLD_TYPES.map(({ type, label }) => `${holds.filter((h) => holdHas(h, type)).length} ${label}`).join(" · ")}
+              {!holds.some((h) => holdHas(h, "start")) && " — Tipp: Es ist noch kein Startgriff markiert."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-4">
@@ -420,5 +466,22 @@ export default function BoulderEditor() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** A small ring in the hold's colours: one half per colour, or a dashed second half when there is none yet. */
+function SplitDot({ first, second }: { first: string; second?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden="true">
+      <path d="M10 2.5a7.5 7.5 0 0 0 0 15" fill="none" stroke={first} strokeWidth="3.5" />
+      <path
+        d="M10 2.5a7.5 7.5 0 0 1 0 15"
+        fill="none"
+        stroke={second ?? "currentColor"}
+        strokeWidth={second ? 3.5 : 2}
+        strokeDasharray={second ? undefined : "2.2 2.2"}
+        opacity={second ? 1 : 0.55}
+      />
+    </svg>
   );
 }

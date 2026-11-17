@@ -201,10 +201,12 @@ function parseHolds(value: unknown) {
     const ok =
       h && typeof h === "object" && typeof h.id === "string" && h.id.length <= 40 &&
       unit(h.x) && unit(h.y) && typeof h.r === "number" && h.r > 0 && h.r <= 0.5 && HOLD_TYPES.has(h.type) &&
+      (h.type2 === undefined || (HOLD_TYPES.has(h.type2) && h.type2 !== h.type)) &&
       (h.n === undefined || (Number.isInteger(h.n) && h.n > 0 && h.n < 1000));
     if (!ok) throw new HttpError(400, "Ungültige Griffdaten.");
     return {
       id: h.id, x: h.x, y: h.y, r: h.r, type: h.type,
+      ...(h.type2 === undefined ? {} : { type2: h.type2 }),
       ...(h.n === undefined ? {} : { n: h.n }),
       ...(h.pts === undefined ? {} : { pts: parsePoints(h.pts) }),
     };

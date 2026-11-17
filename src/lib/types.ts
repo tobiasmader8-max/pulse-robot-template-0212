@@ -7,6 +7,8 @@ export interface Hold {
   y: number;
   r: number;
   type: HoldType;
+  /** Optional second type: the hold is drawn half in each colour. */
+  type2?: HoldType;
   n?: number;
   /** Outline of the hold as [[x, y], ...] in 0..1; without it the hold is drawn as a ring. */
   pts?: number[][];

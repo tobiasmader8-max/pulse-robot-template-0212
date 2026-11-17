@@ -1,4 +1,4 @@
-import { HOLD_TYPES } from "@/lib/holds";
+import { HOLD_TYPES, holdHas } from "@/lib/holds";
 import type { AscentStyle, Hold } from "@/lib/types";
 import { STYLE_LABEL } from "@/lib/holds";
 import { useRingShapes } from "@/lib/prefs";
@@ -23,7 +23,7 @@ export default function Legend({ holds }: { holds: Hold[] }) {
             {shapes && type === "top" ? "T" : ""}
           </span>
           {label}
-          <span className="tabular font-medium text-foreground">{holds.filter((h) => h.type === type).length}</span>
+          <span className="tabular font-medium text-foreground">{holds.filter((h) => holdHas(h, type)).length}</span>
         </li>
       ))}
     </ul>

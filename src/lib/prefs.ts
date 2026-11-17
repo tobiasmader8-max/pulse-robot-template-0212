@@ -34,6 +34,21 @@ export function setRingShapes(on: boolean) {
   listeners.forEach((cb) => cb());
 }
 
+const LIGHT_WALL = "spraylog-light-wall";
+
+/** Whether the photo is darkened around the boulder's holds (the default) or shown at full brightness. */
+export const useDimWall = () => useSyncExternalStore(subscribe, () => !read(LIGHT_WALL));
+
+export function setDimWall(on: boolean) {
+  try {
+    if (on) localStorage.removeItem(LIGHT_WALL);
+    else localStorage.setItem(LIGHT_WALL, "1");
+  } catch {
+    // storage unavailable: the choice lasts until the page reloads
+  }
+  listeners.forEach((cb) => cb());
+}
+
 /** True the first time it is asked for a given hint, false afterwards. */
 export function firstTime(hint: string) {
   const key = `spraylog-hint-${hint}`;

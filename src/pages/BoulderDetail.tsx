@@ -17,9 +17,11 @@ import {
   Heart,
   Info,
   Minus,
+  Moon,
   Pencil,
   Plus,
   Star,
+  Sun,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +31,7 @@ import type { Ascent, AscentStyle, Boulder } from "@/lib/types";
 import { useAuth } from "@/hooks/useAuth";
 import { useLockScroll } from "@/hooks/useLockScroll";
 import { navDirection } from "@/lib/navDirection";
-import { firstTime } from "@/lib/prefs";
+import { firstTime, setDimWall, useDimWall } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -428,6 +430,7 @@ function DetailsSheet({
 export default function BoulderDetail() {
   const { boulderId = "" } = useParams();
   const { user } = useAuth();
+  const dimWall = useDimWall();
   const navigate = useNavigate();
   const location = useLocation();
   const nav = (location.state ?? {}) as NavState;
@@ -648,6 +651,15 @@ export default function BoulderDetail() {
           >
             <Bookmark className="h-[22px] w-[22px]" />
           </button>
+          <button
+            onClick={() => setDimWall(!dimWall)}
+            aria-pressed={dimWall}
+            aria-label={dimWall ? "Restliche Griffe hell zeigen" : "Restliche Griffe abdunkeln"}
+            title={dimWall ? "Restliche Griffe hell zeigen" : "Restliche Griffe abdunkeln"}
+            className={ICON_BUTTON}
+          >
+            {dimWall ? <Moon className="h-[21px] w-[21px]" /> : <Sun className="h-[22px] w-[22px]" />}
+          </button>
           {own && (
             <Link
               to={`/boulder/${b.id}/edit`}
@@ -713,7 +725,7 @@ export default function BoulderDetail() {
             width={w.width}
             height={w.height}
             holds={b.holds}
-            dim={b.holds.some((h) => h.pts)}
+            dim={dimWall}
             fill
           />
         </div>

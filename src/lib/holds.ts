@@ -1,4 +1,7 @@
-import type { AscentStyle, BoulderKind, HoldType } from "./types";
+import type { AscentStyle, BoulderKind, Hold, HoldType } from "./types";
+
+/** Whether a hold is marked with this type, as its first or second colour. */
+export const holdHas = (hold: Hold, type: HoldType) => hold.type === type || hold.type2 === type;
 
 export const HOLD_TYPES: { type: HoldType; label: string; color: string; text: string }[] = [
   { type: "start", label: "Start", color: "#34C759", text: "#04130a" },

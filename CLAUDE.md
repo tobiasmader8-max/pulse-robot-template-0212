@@ -13,8 +13,8 @@ Die Seite ist live und enthält echte Hallen, Wände, Boulder und Logbücher. Be
   Kein `DROP TABLE`, `DROP COLUMN`, `TRUNCATE` oder `DELETE` auf Nutzerdaten ohne ausdrückliche Zustimmung.
 - **Fotos**: Store-Name `wall-photos` und das Schlüsselformat `<image_key>/full|thumb` nicht ändern,
   sonst sind die vorhandenen Bilder nicht mehr auffindbar.
-- **Format der Griffe** (`boulders.holds`, JSON mit `x`, `y`, `r`, `type`, `n` und optional `pts` für den
-  Umriss als `[[x, y], …]` in 0..1) nur abwärtskompatibel erweitern. Alte Boulder ohne `pts` sind Ringe und
+- **Format der Griffe** (`boulders.holds`, JSON mit `x`, `y`, `r`, `type`, `n`, optional `type2` für eine zweite
+  Farbe und optional `pts` für den Umriss als `[[x, y], …]` in 0..1) nur abwärtskompatibel erweitern. Alte Boulder ohne `pts` sind Ringe und
   müssen weiter angezeigt werden.
 - **Griff-Umrisse der Wand** (`walls.hold_shapes`, `[{ id, pts }]`): Boulder speichern eine eigene Kopie des
   Umrisses, damit spätere Änderungen an der Wand bestehende Boulder nicht verändern. Das so lassen.

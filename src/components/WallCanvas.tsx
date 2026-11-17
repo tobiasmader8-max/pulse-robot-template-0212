@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, 
 import { Minus, Plus } from "lucide-react";
 import { HOLD_META } from "@/lib/holds";
 import { useRingShapes } from "@/lib/prefs";
-import type { Hold, HoldShape } from "@/lib/types";
+import type { Hold, HoldShape, HoldType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface Point {
@@ -47,6 +47,7 @@ const HoldRing = memo(function HoldRing({
   motion,
   delay,
   shapes,
+  ns,
 }: {
   /** Mark hold types by shape as well as colour. */
   shapes: boolean;
@@ -57,48 +58,79 @@ const HoldRing = memo(function HoldRing({
   motion: RingMotion;
   /** Milliseconds before this ring starts drawing, so the line reads from start to top. */
   delay: number;
+  /** Prefix for the ids of this canvas's masks and clip paths. */
+  ns: string;
 }) {
   const meta = HOLD_META[hold.type];
+  // A hold marked twice shows its first colour on the left half and the second on the right.
+  const meta2 = hold.type2 && hold.type2 !== hold.type ? HOLD_META[hold.type2] : null;
+  const has = (type: HoldType) => hold.type === type || hold.type2 === type;
+  const key = hold.id.replace(/[^A-Za-z0-9-]/g, "");
+  const halfId = `${ns}-h-${key}`;
   const cx = hold.x * imgW;
   const cy = hold.y * imgH;
   const r = hold.r * imgW;
   const sw = imgW * 0.0045;
+  /** Width of the coloured edge, which sits entirely outside the hold. */
+  const edge = sw * 1.6;
   const badge = Math.max(r * 0.42, imgW * 0.013);
-  const offset = r * 0.7071;
+  const offset = r * 0.7071 + edge * 0.5;
   // A dashed ring cannot use the dash-based draw animation, so it fades in instead.
-  const dashed = shapes && hold.type === "foot";
-  const draw = motion !== "draw" ? {} : dashed ? { className: "ring-badge" } : { pathLength: 1, className: "ring-draw" };
-  const dash = dashed ? { strokeDasharray: `${sw * 2.4} ${sw * 2}` } : {};
-  const outer = r + sw * 2.6;
+  const dashedFor = (type: HoldType | undefined) => shapes && type === "foot";
+  const drawFor = (dashed: boolean) =>
+    motion !== "draw" ? {} : dashed ? { className: "ring-badge" } : { pathLength: 1, className: "ring-draw" };
+  const dashFor = (dashed: boolean) => (dashed ? { strokeDasharray: `${sw * 2.4} ${sw * 2}` } : {});
+  const first = { ...dashFor(dashedFor(hold.type)), ...drawFor(dashedFor(hold.type)) };
+  const second = { ...dashFor(dashedFor(hold.type2)), ...drawFor(dashedFor(hold.type2)) };
+  const anyDraw = drawFor(false);
+  const half = meta2 && (
+    <clipPath id={halfId}>
+      <rect x={cx} y={0} width={imgW} height={imgH} />
+    </clipPath>
+  );
 
   if (hold.pts) {
     const pts = hold.pts.map(([x, y]) => [x * imgW, y * imgH]);
     const points = pts.map((p) => p.join(",")).join(" ");
-    /** The same outline, grown around the hold's centre. */
-    const grown = (by: number) =>
-      pts.map(([x, y]) => `${cx + (x - cx) * by + Math.sign(x - cx) * sw},${cy + (y - cy) * by + Math.sign(y - cy) * sw}`).join(" ");
-    const right = Math.max(...pts.map((p) => p[0]));
-    const left = Math.min(...pts.map((p) => p[0]));
-    const top = Math.min(...pts.map((p) => p[1]));
+    const outId = `${ns}-o-${key}`;
+    /** The same outline, grown around the hold's centre and pushed out by `by` units. */
+    const grown = (scale: number, by: number) =>
+      pts.map(([x, y]) => `${cx + (x - cx) * scale + Math.sign(x - cx) * by},${cy + (y - cy) * scale + Math.sign(y - cy) * by}`).join(" ");
+    const right = Math.max(...pts.map((p) => p[0])) + edge * 0.5;
+    const left = Math.min(...pts.map((p) => p[0])) - edge * 0.5;
+    const top = Math.min(...pts.map((p) => p[1])) - edge * 0.5;
     const mark = Math.max(imgW * 0.013, Math.min(r * 0.5, imgW * 0.02));
+    // Strokes are drawn twice as wide and the inside is masked away, so the edge grows outwards only.
+    const stroke = { points, fill: "none", strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
     return (
       <g
         data-hold={hold.id}
         className={motion === "pop" ? "ring-pop" : undefined}
         style={motion === "draw" ? ({ "--ring-delay": `${delay}ms` } as React.CSSProperties) : undefined}
       >
-        <polygon points={points} fill={meta.color} fillOpacity={selected ? 0.3 : 0.1} stroke="#000" strokeOpacity={0.6} strokeWidth={sw * 2.3} strokeLinejoin="round" {...draw} />
-        <polygon points={points} fill="none" stroke={meta.color} strokeWidth={sw * 1.2} strokeLinejoin="round" {...dash} {...draw} />
-        {shapes && hold.type === "start" && (
-          <polygon points={grown(1.22)} fill="none" stroke={meta.color} strokeWidth={sw} strokeLinejoin="round" {...draw} />
+        <defs>
+          <mask id={outId} maskUnits="userSpaceOnUse" x={-imgW} y={-imgH} width={imgW * 3} height={imgH * 3}>
+            <rect x={-imgW} y={-imgH} width={imgW * 3} height={imgH * 3} fill="#fff" />
+            <polygon points={points} fill="#000" />
+          </mask>
+          {half}
+        </defs>
+        <polygon points={points} fill={meta.color} fillOpacity={selected ? 0.3 : 0.1} />
+        <g mask={`url(#${outId})`}>
+          <polygon {...stroke} stroke="#000" strokeOpacity={0.6} strokeWidth={(edge + sw * 0.7) * 2} {...anyDraw} />
+          <polygon {...stroke} stroke={meta.color} strokeWidth={edge * 2} {...first} />
+          {meta2 && <polygon {...stroke} stroke={meta2.color} strokeWidth={edge * 2} clipPath={`url(#${halfId})`} {...second} />}
+        </g>
+        {shapes && has("start") && (
+          <polygon points={grown(1.12, edge + sw * 2.2)} fill="none" stroke={HOLD_META.start.color} strokeWidth={sw} strokeLinejoin="round" {...anyDraw} />
         )}
         {selected && (
-          <polygon points={grown(1.3)} fill="none" stroke="#fff" strokeWidth={sw * 0.6} strokeDasharray={`${sw * 2} ${sw * 1.6}`} strokeLinejoin="round" />
+          <polygon points={grown(1.18, edge + sw * 3.2)} fill="none" stroke="#fff" strokeWidth={sw * 0.6} strokeDasharray={`${sw * 2} ${sw * 1.6}`} strokeLinejoin="round" />
         )}
-        {shapes && hold.type === "top" && (
+        {shapes && has("top") && (
           <g className={motion === "draw" ? "ring-badge" : undefined}>
-            <circle cx={left} cy={top} r={mark} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
-            <text x={left} y={top} fill={meta.text} fontSize={mark * 1.3} fontWeight={800} textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: "none", userSelect: "none" }}>
+            <circle cx={left} cy={top} r={mark} fill={HOLD_META.top.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
+            <text x={left} y={top} fill={HOLD_META.top.text} fontSize={mark * 1.3} fontWeight={800} textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: "none", userSelect: "none" }}>
               T
             </text>
           </g>
@@ -115,6 +147,9 @@ const HoldRing = memo(function HoldRing({
     );
   }
 
+  // Rings: the coloured band starts at the radius and grows outwards.
+  const band = r + edge / 2;
+  const outer = r + edge + sw * 2.6;
   return (
     <g
       data-hold={hold.id}
@@ -124,22 +159,24 @@ const HoldRing = memo(function HoldRing({
         ...(motion === "draw" ? ({ "--ring-delay": `${delay}ms` } as React.CSSProperties) : undefined),
       }}
     >
-      <circle cx={cx} cy={cy} r={r + sw} fill="transparent" />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...draw} />
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke={meta.color} strokeWidth={sw} {...dash} {...draw} />
-      {shapes && hold.type === "start" && (
+      {half && <defs>{half}</defs>}
+      <circle cx={cx} cy={cy} r={r + edge + sw} fill="transparent" />
+      <circle cx={cx} cy={cy} r={r + (edge + sw * 0.7) / 2} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={edge + sw * 0.7} {...anyDraw} />
+      <circle cx={cx} cy={cy} r={band} fill="none" stroke={meta.color} strokeWidth={edge} {...first} />
+      {meta2 && <circle cx={cx} cy={cy} r={band} fill="none" stroke={meta2.color} strokeWidth={edge} clipPath={`url(#${halfId})`} {...second} />}
+      {shapes && has("start") && (
         <>
-          <circle cx={cx} cy={cy} r={outer} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...draw} />
-          <circle cx={cx} cy={cy} r={outer} fill="none" stroke={meta.color} strokeWidth={sw} {...draw} />
+          <circle cx={cx} cy={cy} r={outer} fill="none" stroke="#000" strokeOpacity={0.55} strokeWidth={sw * 2} {...anyDraw} />
+          <circle cx={cx} cy={cy} r={outer} fill="none" stroke={HOLD_META.start.color} strokeWidth={sw} {...anyDraw} />
         </>
       )}
-      {shapes && hold.type === "top" && (
+      {shapes && has("top") && (
         <g className={motion === "draw" ? "ring-badge" : undefined}>
-          <circle cx={cx - offset} cy={cy - offset} r={badge} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
+          <circle cx={cx - offset} cy={cy - offset} r={badge} fill={HOLD_META.top.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
           <text
             x={cx - offset}
             y={cy - offset}
-            fill={meta.text}
+            fill={HOLD_META.top.text}
             fontSize={badge * 1.3}
             fontWeight={800}
             textAnchor="middle"
@@ -154,7 +191,7 @@ const HoldRing = memo(function HoldRing({
         <circle
           cx={cx}
           cy={cy}
-          r={r + sw * 2.4}
+          r={r + edge + sw * 2.4}
           fill="none"
           stroke="#fff"
           strokeWidth={sw * 0.6}
@@ -621,6 +658,7 @@ export default function WallCanvas({
                   shapes={shapes}
                   motion={editable ? "pop" : "draw"}
                   delay={delays?.get(h.id) ?? 0}
+                  ns={maskId}
                 />
               ))}
             </svg>
