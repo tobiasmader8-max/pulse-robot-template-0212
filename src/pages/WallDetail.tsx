@@ -18,7 +18,6 @@ import EditSheet from "@/components/EditSheet";
 import { ErrorNote } from "@/components/Legend";
 import Segmented from "@/components/Segmented";
 import Spinner from "@/components/Spinner";
-import WallSwitcher from "@/components/WallSwitcher";
 
 type Sort = "new" | "ascents" | "rating";
 
@@ -217,7 +216,7 @@ export default function WallDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [sheet, setSheet] = useState<"filter" | "edit" | "switch" | null>(null);
+  const [sheet, setSheet] = useState<"filter" | "edit" | null>(null);
   const [filter, setFilter] = useState<Filter>(() => loadFilter(wallId));
 
   useEffect(() => setFilter(loadFilter(wallId)), [wallId]);
@@ -299,9 +298,8 @@ export default function WallDetail() {
       <div className="flex items-start gap-2">
         <button
           type="button"
-          onClick={() => setSheet("switch")}
-          aria-haspopup="dialog"
-          aria-label={`${w.name}, ${w.gym_name}. Halle oder Wand wechseln`}
+          onClick={() => navigate("/switch", { state: { gymId: w.gym_id, wallId: w.id, from: `/wall/${w.id}` } })}
+                    aria-label={`${w.name}, ${w.gym_name}. Halle oder Wand wechseln`}
           className="min-w-0 flex-1 text-left active:opacity-60"
         >
           <span className="flex items-center gap-1.5">
@@ -396,7 +394,6 @@ export default function WallDetail() {
         )
       }
 
-      <WallSwitcher open={sheet === "switch"} onOpenChange={(o) => setSheet(o ? "switch" : null)} gymId={w.gym_id} wallId={w.id} />
       <FilterSheet open={sheet === "filter"} onOpenChange={(o) => setSheet(o ? "filter" : null)} filter={filter} onChange={setFilter} matches={list.length} />
       {w.can_manage && (
         <EditSheet

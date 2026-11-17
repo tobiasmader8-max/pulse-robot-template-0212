@@ -26,7 +26,7 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const direction = navDirection(pathname);
   /** The first tab stands for the whole browse area, not only "/". */
-  const browsing = /^\/(wall|gym)\//.test(pathname);
+  const browsing = /^\/(wall|gym)\/|^\/switch$/.test(pathname);
   return (
     <div className="flex min-h-[100dvh] flex-col">
       {/* Desktop: translucent toolbar */}

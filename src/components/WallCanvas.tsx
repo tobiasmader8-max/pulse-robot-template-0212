@@ -219,8 +219,6 @@ export default function WallCanvas({
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
-  /** Image point (0..1) that must stay under a given screen point after the next zoom change. */
-  const anchor = useRef<{ fx: number; fy: number; cx: number; cy: number } | null>(null);
   const gesture = useRef<{ x: number; y: number; id: string | null; drag: boolean; moved: boolean } | null>(null);
 
   useLayoutEffect(() => {
@@ -237,44 +235,184 @@ export default function WallCanvas({
     return () => ro.disconnect();
   }, [fill, width, height]);
 
-  const zoomAt = useCallback((next: number, clientX: number, clientY: number) => {
-    const inner = innerRef.current;
-    if (!inner) return;
-    const rect = inner.getBoundingClientRect();
-    anchor.current = {
-      fx: (clientX - rect.left) / rect.width,
-      fy: (clientY - rect.top) / rect.height,
-      cx: clientX,
-      cy: clientY,
-    };
-    setZoom(Math.min(MAX_ZOOM, Math.max(1, next)));
-  }, []);
+  /**
+   * Zooming in two phases, so gestures stay smooth even with many outlines:
+   * while the fingers move, the photo is only scaled and moved with a GPU transform;
+   * when they let go, the real size is laid out once and the scroll position set to match.
+   */
+  interface Live {
+    /** Layout position of the photo and the scroll offset at gesture start. */
+    left: number;
+    top: number;
+    scrollX: number;
+    scrollY: number;
+    /** Photo point under the gesture centre at start, in pixels of the then-current layout. */
+    px: number;
+    py: number;
+    width: number;
+    height: number;
+    zoom: number;
+    /** Scale relative to `zoom`, and where the gesture centre is now. */
+    scale: number;
+    mx: number;
+    my: number;
+    /** Transform currently applied. */
+    tx: number;
+    ty: number;
+    ts: number;
+  }
+  const live = useRef<Live | null>(null);
+  const animation = useRef(0);
+  const pending = useRef<{ x: number; y: number } | null>(null);
 
-  // After a zoom change, scroll so the anchored image point stays under the fingers.
-  useLayoutEffect(() => {
-    const a = anchor.current;
-    const scroller = scrollerRef.current;
+  const apply = (g: Live) => {
     const inner = innerRef.current;
-    anchor.current = null;
-    if (!a || !scroller || !inner) return;
-    const rect = scroller.getBoundingClientRect();
-    scroller.scrollLeft = a.fx * inner.offsetWidth - (a.cx - rect.left);
-    scroller.scrollTop = a.fy * inner.offsetHeight - (a.cy - rect.top);
+    if (inner) inner.style.transform = `translate3d(${g.tx}px, ${g.ty}px, 0) scale(${g.ts})`;
+  };
+
+  /** Where the gesture puts the photo: the start point stays under the gesture centre. */
+  const follow = (g: Live) => {
+    const scroller = scrollerRef.current!;
+    const left = g.left - (scroller.scrollLeft - g.scrollX);
+    const top = g.top - (scroller.scrollTop - g.scrollY);
+    g.tx = g.mx - left - g.px * g.scale;
+    g.ty = g.my - top - g.py * g.scale;
+    g.ts = g.scale;
+  };
+
+  const settle = (zoomValue: number, scroll: { x: number; y: number }) => {
+    live.current = null;
+    if (Math.abs(zoomValue - zoomRef.current) > 1e-4) {
+      pending.current = scroll;
+      setZoom(zoomValue);
+      return;
+    }
+    const inner = innerRef.current;
+    const scroller = scrollerRef.current;
+    if (inner) {
+      inner.style.transform = "";
+      inner.style.willChange = "";
+    }
+    if (scroller) {
+      scroller.scrollLeft = scroll.x;
+      scroller.scrollTop = scroll.y;
+    }
+  };
+
+  const begin = (x: number, y: number) => {
+    const inner = innerRef.current;
+    const scroller = scrollerRef.current;
+    if (!inner || !scroller) return null;
+    if (live.current) finish(false);
+    inner.style.transform = "";
+    const rect = inner.getBoundingClientRect();
+    inner.style.transformOrigin = "0 0";
+    inner.style.willChange = "transform";
+    const g: Live = {
+      left: rect.left,
+      top: rect.top,
+      scrollX: scroller.scrollLeft,
+      scrollY: scroller.scrollTop,
+      px: x - rect.left,
+      py: y - rect.top,
+      width: rect.width,
+      height: rect.height,
+      zoom: zoomRef.current,
+      scale: 1,
+      mx: x,
+      my: y,
+      tx: 0,
+      ty: 0,
+      ts: 1,
+    };
+    live.current = g;
+    return g;
+  };
+
+  /** Ends a gesture: glides to the nearest valid position, then lays out the new size. */
+  function finish(animate = true) {
+    const g = live.current;
+    const scroller = scrollerRef.current;
+    if (!g || !scroller) return;
+    cancelAnimationFrame(animation.current);
+    const zoomValue = Math.min(MAX_ZOOM, Math.max(1, g.zoom * g.scale));
+    const scale = zoomValue / g.zoom;
+    const w = g.width * scale;
+    const h = g.height * scale;
+    const box = scroller.getBoundingClientRect();
+    // Centred while smaller than the view, otherwise scrollable within bounds.
+    const offX = Math.max(0, (box.width - w) / 2);
+    const offY = Math.max(0, (box.height - h) / 2);
+    const left = g.left - (scroller.scrollLeft - g.scrollX);
+    const top = g.top - (scroller.scrollTop - g.scrollY);
+    const wantLeft = g.mx - g.px * scale;
+    const wantTop = g.my - g.py * scale;
+    const x = Math.min(Math.max(0, w - box.width), Math.max(0, box.left + offX - wantLeft));
+    const y = Math.min(Math.max(0, h - box.height), Math.max(0, box.top + offY - wantTop));
+    const target = { tx: box.left + offX - x - left, ty: box.top + offY - y - top, ts: scale };
+    const from = { tx: g.tx, ty: g.ty, ts: g.ts };
+    const distance = Math.abs(target.tx - from.tx) + Math.abs(target.ty - from.ty) + Math.abs(target.ts - from.ts) * 100;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!animate || distance < 1 || reduce) return settle(zoomValue, { x, y });
+    const start = performance.now();
+    const duration = 240;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const e = 1 - Math.pow(1 - t, 3);
+      g.tx = from.tx + (target.tx - from.tx) * e;
+      g.ty = from.ty + (target.ty - from.ty) * e;
+      g.ts = from.ts + (target.ts - from.ts) * e;
+      apply(g);
+      if (t < 1) animation.current = requestAnimationFrame(step);
+      else settle(zoomValue, { x, y });
+    };
+    animation.current = requestAnimationFrame(step);
+  }
+
+  /** Animated zoom to a level, keeping the point under (x, y) in place. */
+  const zoomTo = (level: number, x: number, y: number) => {
+    const g = begin(x, y);
+    if (!g) return;
+    g.scale = level / g.zoom;
+    finish();
+  };
+
+  // After the new size is laid out, drop the transform and scroll to the matching place.
+  useLayoutEffect(() => {
+    const target = pending.current;
+    pending.current = null;
+    const inner = innerRef.current;
+    const scroller = scrollerRef.current;
+    if (!inner || !scroller) return;
+    inner.style.transform = "";
+    inner.style.willChange = "";
+    if (target) {
+      scroller.scrollLeft = target.x;
+      scroller.scrollTop = target.y;
+    }
   }, [zoom]);
 
-  // Pinch with two fingers (or ctrl/cmd + wheel) zooms the photo instead of the page.
+  // Pinch with two fingers (or ctrl/cmd + wheel) zooms the photo; a double tap zooms in or out.
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    let pinch: { dist: number; zoom: number } | null = null;
+    let pinch: { dist: number } | null = null;
+    let wheelTimer = 0;
+    let lastTap = { t: 0, x: 0, y: 0 };
+    let touchStart = { t: 0, x: 0, y: 0, moved: false };
     const spread = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const centre = (t: TouchList) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2] as const;
 
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length === 2) {
         e.preventDefault();
         gesture.current = null;
-        pinch = { dist: spread(e.touches), zoom: zoomRef.current };
+        const [x, y] = centre(e.touches);
+        if (begin(x, y)) pinch = { dist: spread(e.touches) };
         return;
+      }
+      if (e.touches.length === 1) {
+        touchStart = { t: performance.now(), x: e.touches[0].clientX, y: e.touches[0].clientY, moved: false };
       }
       // Keep the page still while the selected ring is being dragged.
       const id = (e.target as Element).closest("[data-hold]")?.getAttribute("data-hold");
@@ -283,37 +421,78 @@ export default function WallCanvas({
       }
     };
     const onTouchMove = (e: TouchEvent) => {
-      if (!pinch || e.touches.length !== 2) return;
+      if (e.touches.length === 1 && Math.hypot(e.touches[0].clientX - touchStart.x, e.touches[0].clientY - touchStart.y) > 10) {
+        touchStart.moved = true;
+      }
+      const g = live.current;
+      if (!pinch || !g || e.touches.length !== 2) return;
       e.preventDefault();
-      const [a, b] = [e.touches[0], e.touches[1]];
-      zoomAt((pinch.zoom * spread(e.touches)) / pinch.dist, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      const [x, y] = centre(e.touches);
+      // A little give past the limits, like in Photos.
+      const raw = spread(e.touches) / pinch.dist;
+      const min = 1 / g.zoom;
+      const max = MAX_ZOOM / g.zoom;
+      g.scale = raw < min ? min * Math.pow(raw / min, 0.3) : raw > max ? max * Math.pow(raw / max, 0.3) : raw;
+      g.mx = x;
+      g.my = y;
+      follow(g);
+      apply(g);
     };
     const onTouchEnd = (e: TouchEvent) => {
-      if (e.touches.length < 2) pinch = null;
+      if (pinch && e.touches.length < 2) {
+        pinch = null;
+        // The remaining finger must not start a tap or a swipe.
+        touchStart.moved = true;
+        finish();
+        return;
+      }
+      if (editable || e.touches.length || touchStart.moved || performance.now() - touchStart.t > 250) return;
+      const now = performance.now();
+      const { x, y } = touchStart;
+      if (now - lastTap.t < 300 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+        e.preventDefault();
+        lastTap = { t: 0, x: 0, y: 0 };
+        zoomTo(zoomRef.current > 1.5 ? 1 : 2.5, x, y);
+      } else {
+        lastTap = { t: now, x, y };
+      }
     };
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      zoomAt(zoomRef.current * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+      const g = live.current ?? begin(e.clientX, e.clientY);
+      if (!g) return;
+      g.scale = Math.min(MAX_ZOOM / g.zoom, Math.max(1 / g.zoom, g.scale * Math.exp(-e.deltaY * 0.01)));
+      g.mx = e.clientX;
+      g.my = e.clientY;
+      follow(g);
+      apply(g);
+      window.clearTimeout(wheelTimer);
+      wheelTimer = window.setTimeout(() => finish(), 140);
     };
 
     scroller.addEventListener("touchstart", onTouchStart, { passive: false });
     scroller.addEventListener("touchmove", onTouchMove, { passive: false });
-    scroller.addEventListener("touchend", onTouchEnd);
+    scroller.addEventListener("touchend", onTouchEnd, { passive: false });
     scroller.addEventListener("touchcancel", onTouchEnd);
     scroller.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      window.clearTimeout(wheelTimer);
       scroller.removeEventListener("touchstart", onTouchStart);
       scroller.removeEventListener("touchmove", onTouchMove);
       scroller.removeEventListener("touchend", onTouchEnd);
       scroller.removeEventListener("touchcancel", onTouchEnd);
       scroller.removeEventListener("wheel", onWheel);
     };
-  }, [editable, selectedId, zoomAt]);
+    // begin/finish/zoomTo only read refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editable, selectedId]);
+
+  useEffect(() => () => cancelAnimationFrame(animation.current), []);
 
   const stepZoom = (factor: number) => {
     const rect = scrollerRef.current?.getBoundingClientRect();
-    if (rect) zoomAt(zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (rect) zoomTo(Math.min(MAX_ZOOM, Math.max(1, zoom * factor)), rect.left + rect.width / 2, rect.top + rect.height / 2);
   };
 
   const toPoint = (e: PointerEvent): Point => {

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, Check, ChevronRight, Plus, Search } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Camera } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/holds";
@@ -9,43 +9,31 @@ import { prepareImage } from "@/lib/image";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import Spinner from "./Spinner";
 
-type View = "list" | "new-gym" | "new-wall";
+type View = "new-gym" | "new-wall";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The gym and wall currently shown, if any. */
+  /** Gym that a new wall goes into. */
   gymId?: string;
-  wallId?: string;
-  /** Start directly in one of the creation forms. */
   initialView?: View;
 }
 
-/** Sheet for switching gym and wall, with search, and for adding new ones. */
-export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initialView = "list" }: Props) {
+/** Sheet for adding a gym or a wall. */
+export default function WallSwitcher({ open, onOpenChange, gymId, initialView = "new-gym" }: Props) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>(initialView);
-  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [location, setLocation] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState("");
 
-  const gyms = useQuery({ queryKey: ["gyms"], queryFn: () => api.listGyms(), enabled: open });
-  const walls = useQuery({
-    queryKey: ["walls", gymId],
-    queryFn: () => api.listWalls(gymId!),
-    enabled: open && !!gymId,
-  });
-
   useEffect(() => {
     if (!open) return;
     setView(initialView);
-    setSearch("");
     setName("");
     setLocation("");
     setFile(null);
@@ -101,113 +89,9 @@ export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initia
     }
   };
 
-  const q = search.trim().toLowerCase();
-  const list = (gyms.data ?? []).filter((g) => !q || g.name.toLowerCase().includes(q) || g.location.toLowerCase().includes(q));
-  const current = gyms.data?.find((g) => g.id === gymId);
-
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent>
-        {view === "list" && (
-          <>
-            <DialogHeader>
-              <DialogTitle>Halle wechseln</DialogTitle>
-              <DialogDescription>Wähle eine Halle und die Wand, an der du klettern willst.</DialogDescription>
-            </DialogHeader>
-
-            <label className="flex h-11 items-center gap-1.5 rounded-full bg-secondary px-3.5">
-              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Halle oder Ort suchen"
-                aria-label="Halle suchen"
-                className="h-full min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-muted-foreground"
-              />
-            </label>
-
-            {gyms.isLoading && <Spinner className="py-6" />}
-            {gyms.data && list.length === 0 && (
-              <p className="py-2 text-center text-[15px] text-muted-foreground">
-                {q ? `Keine Halle passt zu „${search}“.` : "Es gibt noch keine Halle."}
-              </p>
-            )}
-
-            {list.length > 0 && (
-              <ul className="ios-list">
-                {list.map((gym) => {
-                  const isCurrent = gym.id === gymId;
-                  return (
-                    <li key={gym.id}>
-                      <button
-                        type="button"
-                        onClick={() => !isCurrent && go(`/gym/${gym.id}`)}
-                        aria-current={isCurrent}
-                        className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2 text-left active:bg-secondary"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[17px] font-semibold">{gym.name}</span>
-                          <span className="block truncate text-[13px] text-muted-foreground">
-                            {[gym.location, `${gym.wall_count} ${gym.wall_count === 1 ? "Wand" : "Wände"}`, `${gym.boulder_count} Boulder`]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </span>
-                        {isCurrent ? (
-                          <Check className="h-5 w-5 shrink-0 text-primary" strokeWidth={3} />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" strokeWidth={2.5} />
-                        )}
-                      </button>
-                      {isCurrent && !q && (
-                        <ul className="pb-2 pl-4">
-                          {walls.data?.map((wall) => (
-                            <li key={wall.id}>
-                              <button
-                                type="button"
-                                onClick={() => go(`/wall/${wall.id}`)}
-                                className="flex min-h-[52px] w-full items-center gap-3 rounded-lg py-1.5 pl-3 pr-4 text-left active:bg-secondary"
-                              >
-                                <img src={wall.thumb_url} alt="" loading="lazy" className="h-10 w-14 shrink-0 rounded-md bg-secondary object-cover" />
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate text-[15px] font-medium">{wall.name}</span>
-                                  <span className="block truncate text-[13px] text-muted-foreground">{wall.boulder_count} Boulder</span>
-                                </span>
-                                {wall.id === wallId && <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={3} />}
-                              </button>
-                            </li>
-                          ))}
-                          {gym.can_manage && (
-                            <li>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setName("");
-                                  setView("new-wall");
-                                }}
-                                className="flex min-h-[44px] w-full items-center gap-2 rounded-lg pl-3 pr-4 text-left text-[15px] text-primary active:bg-secondary"
-                              >
-                                <Plus className="h-4 w-4" strokeWidth={2.6} />
-                                Neue Wand in dieser Halle
-                              </button>
-                            </li>
-                          )}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <Button type="button" variant="outline" size="lg" onClick={() => setView("new-gym")}>
-              <Plus strokeWidth={2.6} />
-              Neue Halle
-            </Button>
-          </>
-        )}
-
         {view === "new-gym" && (
           <>
             <DialogHeader>
@@ -233,7 +117,7 @@ export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initia
             <DialogHeader>
               <DialogTitle>Neue Wand</DialogTitle>
               <DialogDescription>
-                {current ? `In „${current.name}“. ` : ""}Fotografiere die Wand frontal, vollständig und gleichmäßig ausgeleuchtet –
+                Fotografiere die Wand frontal, vollständig und gleichmäßig ausgeleuchtet –
                 dann erkennt die KI die Griffe am besten.
               </DialogDescription>
             </DialogHeader>

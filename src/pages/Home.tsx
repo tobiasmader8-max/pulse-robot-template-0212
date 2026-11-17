@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, ChevronDown, MapPin } from "lucide-react";
 import { api } from "@/lib/api";
@@ -44,7 +44,8 @@ export default function Home() {
 /** A gym opens on its first wall; a gym without walls shows how to add one. */
 export function GymLanding() {
   const { gymId = "" } = useParams();
-  const [view, setView] = useState<"list" | "new-wall" | null>(null);
+  const [view, setView] = useState<"new-wall" | null>(null);
+  const navigate = useNavigate();
   const gym = useQuery({ queryKey: ["gym", gymId], queryFn: () => api.getGym(gymId) });
   const walls = useQuery({ queryKey: ["walls", gymId], queryFn: () => api.listWalls(gymId) });
 
@@ -65,7 +66,7 @@ export function GymLanding() {
   const g = gym.data;
   return (
     <>
-      <button type="button" onClick={() => setView("list")} aria-label={`${g.name}. Halle wechseln`} className="block max-w-full text-left active:opacity-60">
+      <button type="button" onClick={() => navigate("/switch", { state: { gymId: g.id, from: `/gym/${g.id}` } })} aria-label={`${g.name}. Halle wechseln`} className="block max-w-full text-left active:opacity-60">
         <span className="flex items-center gap-1.5">
           <span className="title-large truncate">{g.name}</span>
           <ChevronDown className="mt-1 h-6 w-6 shrink-0 text-muted-foreground" strokeWidth={2.6} />
@@ -88,7 +89,7 @@ export function GymLanding() {
         )}
       </div>
 
-      <WallSwitcher open={view !== null} onOpenChange={(o) => !o && setView(null)} gymId={g.id} initialView={view ?? "list"} />
+      <WallSwitcher open={view !== null} onOpenChange={(o) => !o && setView(null)} gymId={g.id} initialView="new-wall" />
     </>
   );
 }

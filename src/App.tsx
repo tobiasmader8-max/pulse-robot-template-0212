@@ -27,6 +27,7 @@ import BoulderDetail from "./pages/BoulderDetail";
 const pages = {
   Auth: () => import("./pages/Auth"),
   Saved: () => import("./pages/Saved"),
+  SwitchPage: () => import("./pages/SwitchPage"),
   PlaylistPage: () => import("./pages/PlaylistPage"),
   Admin: () => import("./pages/Admin"),
   BoulderEditor: () => import("./pages/BoulderEditor"),
@@ -38,6 +39,7 @@ const pages = {
 
 const Auth = lazy(pages.Auth);
 const Saved = lazy(pages.Saved);
+const SwitchPage = lazy(pages.SwitchPage);
 const PlaylistPage = lazy(pages.PlaylistPage);
 const Admin = lazy(pages.Admin);
 const BoulderEditor = lazy(pages.BoulderEditor);
@@ -132,6 +134,7 @@ function App() {
                   <Route path="/" element={<Home />} />
                   <Route path="/gym/:gymId" element={<GymLanding />} />
                   <Route path="/saved" element={<Saved />} />
+                <Route path="/switch" element={<SwitchPage />} />
                   <Route
                     path="/playlist/:playlistId"
                     element={<PlaylistPage />}
