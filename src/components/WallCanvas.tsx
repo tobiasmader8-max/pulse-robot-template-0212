@@ -23,6 +23,8 @@ interface Props {
   activeOutlines?: ReadonlySet<string>;
   /** Darken the photo outside the boulder's holds so the line stands out. */
   dim?: boolean;
+  /** Show the holds' numbers (default true). */
+  numbers?: boolean;
   /** Fill the parent's height (editor) instead of sizing to the image. */
   fill?: boolean;
   editable?: boolean;
@@ -48,6 +50,7 @@ const HoldRing = memo(function HoldRing({
   delay,
   shapes,
   ns,
+  numbers,
 }: {
   /** Mark hold types by shape as well as colour. */
   shapes: boolean;
@@ -60,6 +63,7 @@ const HoldRing = memo(function HoldRing({
   delay: number;
   /** Prefix for the ids of this canvas's masks and clip paths. */
   ns: string;
+  numbers: boolean;
 }) {
   const meta = HOLD_META[hold.type];
   // A hold marked twice shows its first colour on the left half and the second on the right.
@@ -135,7 +139,7 @@ const HoldRing = memo(function HoldRing({
             </text>
           </g>
         )}
-        {hold.n != null && (
+        {numbers && hold.n != null && (
           <g className={motion === "draw" ? "ring-badge" : undefined}>
             <circle cx={right} cy={top} r={mark} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
             <text x={right} y={top} fill={meta.text} fontSize={mark * (hold.n > 9 ? 1.1 : 1.35)} fontWeight={700} textAnchor="middle" dominantBaseline="central" style={{ pointerEvents: "none", userSelect: "none" }}>
@@ -198,7 +202,7 @@ const HoldRing = memo(function HoldRing({
           strokeDasharray={`${sw * 2} ${sw * 1.6}`}
         />
       )}
-      {hold.n != null && (
+      {numbers && hold.n != null && (
         <g className={motion === "draw" ? "ring-badge" : undefined}>
           <circle cx={cx + offset} cy={cy - offset} r={badge} fill={meta.color} stroke="#000" strokeOpacity={0.5} strokeWidth={sw * 0.4} />
           <text
@@ -237,6 +241,7 @@ export default function WallCanvas({
   outlines,
   activeOutlines,
   dim,
+  numbers = true,
   fill,
   editable,
   selectedId,
@@ -659,6 +664,7 @@ export default function WallCanvas({
                   motion={editable ? "pop" : "draw"}
                   delay={delays?.get(h.id) ?? 0}
                   ns={maskId}
+                  numbers={numbers}
                 />
               ))}
             </svg>

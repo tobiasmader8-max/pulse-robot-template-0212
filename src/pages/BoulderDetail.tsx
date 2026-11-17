@@ -654,8 +654,8 @@ export default function BoulderDetail() {
           <button
             onClick={() => setDimWall(!dimWall)}
             aria-pressed={dimWall}
-            aria-label={dimWall ? "Restliche Griffe hell zeigen" : "Restliche Griffe abdunkeln"}
-            title={dimWall ? "Restliche Griffe hell zeigen" : "Restliche Griffe abdunkeln"}
+            aria-label={dimWall ? "Wand hell zeigen, ohne Nummern" : "Wand abdunkeln und Nummern zeigen"}
+            title={dimWall ? "Wand hell zeigen, ohne Nummern" : "Wand abdunkeln und Nummern zeigen"}
             className={ICON_BUTTON}
           >
             {dimWall ? <Moon className="h-[21px] w-[21px]" /> : <Sun className="h-[22px] w-[22px]" />}
@@ -726,6 +726,7 @@ export default function BoulderDetail() {
             height={w.height}
             holds={b.holds}
             dim={dimWall}
+            numbers={dimWall}
             fill
           />
         </div>
