@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Check, ChevronRight, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { detectHolds, loadBitmap } from "@/lib/detect";
 import { errorMessage } from "@/lib/holds";
 import { prepareImage } from "@/lib/image";
 import { Button } from "@/components/ui/button";
@@ -82,23 +81,18 @@ export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initia
     e.preventDefault();
     if (!file || !gymId) return;
     try {
-      setBusy("Griffe werden erkannt…");
-      // Detection runs on this device; if it fails the wall is still created, just without outlines.
-      const polygons = await loadBitmap(file)
-        .then((bitmap) => detectHolds(bitmap))
-        .catch(() => []);
       setBusy("Wird hochgeladen…");
       const wall = await api.createWall({
         gym_id: gymId,
         name: name.trim(),
         ...(await prepareImage(file)),
-        hold_shapes: polygons.map((pts) => ({ id: crypto.randomUUID().slice(0, 13), pts })),
+        // Outlines are found on the next page, where they can be checked right away.
+        hold_shapes: [],
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["walls", gymId] }),
         queryClient.invalidateQueries({ queryKey: ["gyms"] }),
       ]);
-      toast.success(`${polygons.length} Griffe erkannt – bitte prüfen`);
       go(`/wall/${wall.id}/shapes`);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -240,7 +234,7 @@ export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initia
               <DialogTitle>Neue Wand</DialogTitle>
               <DialogDescription>
                 {current ? `In „${current.name}“. ` : ""}Fotografiere die Wand frontal, vollständig und gleichmäßig ausgeleuchtet –
-                dann werden die Griffe am besten erkannt.
+                dann erkennt die KI die Griffe am besten.
               </DialogDescription>
             </DialogHeader>
             <form onSubmit={createWall} className="space-y-4">
@@ -262,7 +256,7 @@ export default function WallSwitcher({ open, onOpenChange, gymId, wallId, initia
                 <Input aria-label="Name der Wand" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, z. B. Spraywall 45°" required maxLength={80} />
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={!!busy || !file || !name.trim()}>
-                {busy || "Hochladen und Griffe erkennen"}
+                {busy || "Hochladen"}
               </Button>
             </form>
           </>

@@ -43,7 +43,7 @@ export async function loadBitmap(source: Blob | string): Promise<Bitmap> {
 // ----------------------------------------------------------------- helpers
 
 /** Mean of each w×w window, via a summed-area table. */
-function boxBlur(src: Float32Array, W: number, H: number, radius: number) {
+export function boxBlur(src: Float32Array, W: number, H: number, radius: number) {
   const sat = new Float64Array((W + 1) * (H + 1));
   for (let y = 0; y < H; y++) {
     let row = 0;
@@ -93,7 +93,7 @@ const DX = [1, 1, 0, -1, -1, -1, 0, 1];
 const DY = [0, 1, 1, 1, 0, -1, -1, -1];
 
 /** Walks around a blob's edge (Moore neighbour tracing), starting at its top-left pixel. */
-function trace(labels: Int32Array, W: number, H: number, label: number, sx: number, sy: number): Polygon {
+export function trace(labels: Int32Array, W: number, H: number, label: number, sx: number, sy: number): Polygon {
   const pts: Polygon = [];
   let x = sx;
   let y = sy;
@@ -376,7 +376,7 @@ export function bounds(pts: Polygon, aspect: number) {
  * Reads hold outlines from an SVG drawn over the wall photo: every closed shape
  * (polygon, path, circle, …) becomes one hold. Coordinates follow the SVG's viewBox.
  */
-export function parseSvgShapes(text: string): Polygon[] {
+export function parseSvgShapes(text: string): { id: string | null; pts: Polygon }[] {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   const source = doc.documentElement;
   if (!source || source.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) {
@@ -402,7 +402,7 @@ export function parseSvgShapes(text: string): Polygon[] {
   host.style.cssText = "position:fixed;left:-99999px;top:0;visibility:hidden;pointer-events:none";
   document.body.appendChild(host);
   try {
-    const shapes: Polygon[] = [];
+    const shapes: { id: string | null; pts: Polygon }[] = [];
     host.querySelectorAll<SVGGeometryElement>("polygon, polyline, path, circle, ellipse, rect").forEach((el) => {
       const length = el.getTotalLength?.() ?? 0;
       const matrix = el.getCTM();
@@ -420,7 +420,9 @@ export function parseSvgShapes(text: string): Polygon[] {
       // Ignore frames and backgrounds covering most of the picture, and stray dots.
       if (w * h > 0.3 || w < 0.003 || h < 0.003) return;
       const poly = simplify(pts, 0.0012).map(([x, y]) => [clamp01(x), clamp01(y)]);
-      if (poly.length >= 3) shapes.push(poly);
+      // Outlines exported by Spraylog carry their id, so boulders keep pointing at the same hold.
+      const id = /^hold-([A-Za-z0-9-]{1,40})$/.exec(el.id)?.[1] ?? null;
+      if (poly.length >= 3) shapes.push({ id, pts: poly });
     });
     if (!shapes.length) throw new Error("Im SVG wurden keine Umrisse gefunden.");
     return shapes.slice(0, 800);

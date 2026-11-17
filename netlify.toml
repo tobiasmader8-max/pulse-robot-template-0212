@@ -10,3 +10,16 @@
   from = "/*"
   to = "/index.html"
   status = 200
+
+# Cross-origin isolation lets the hold detection (ONNX Runtime) use several CPU threads.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
+
+# Model and runtime files carry their version in the name and never change.
+[[headers]]
+  for = "/models/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -407,18 +407,29 @@ export default function WallCanvas({
               )}
               {outlines?.map((o) => {
                 const active = activeOutlines?.has(o.id);
+                const points = o.pts.map(([x, y]) => `${x * width},${y * height}`).join(" ");
+                // Fixed on-screen line width, so outlines stay visible at any zoom and photo size.
                 return (
-                  <polygon
-                    key={o.id}
-                    points={o.pts.map(([x, y]) => `${x * width},${y * height}`).join(" ")}
-                    fill={active ? "#fff" : "transparent"}
-                    fillOpacity={active ? 0.25 : 0}
-                    stroke="#fff"
-                    strokeOpacity={active ? 1 : 0.7}
-                    strokeWidth={width * (active ? 0.003 : 0.0018)}
-                    strokeLinejoin="round"
-                    style={{ pointerEvents: "none" }}
-                  />
+                  <g key={o.id} style={{ pointerEvents: "none" }}>
+                    <polygon
+                      points={points}
+                      fill={active ? "#00e5ff" : "#ffffff"}
+                      fillOpacity={active ? 0.35 : 0.12}
+                      stroke="#000"
+                      strokeOpacity={0.55}
+                      strokeWidth={active ? 4.5 : 3}
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    <polygon
+                      points={points}
+                      fill="none"
+                      stroke={active ? "#00e5ff" : "#ffffff"}
+                      strokeWidth={active ? 2.5 : 1.4}
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
                 );
               })}
               {holds.map((h) => (
