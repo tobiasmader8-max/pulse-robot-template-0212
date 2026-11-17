@@ -403,6 +403,7 @@ export function parseSvgShapes(text: string): { id: string | null; pts: Polygon 
   document.body.appendChild(host);
   try {
     const shapes: { id: string | null; pts: Polygon }[] = [];
+    let tooLarge = 0;
     host.querySelectorAll<SVGGeometryElement>("polygon, polyline, path, circle, ellipse, rect").forEach((el) => {
       const length = el.getTotalLength?.() ?? 0;
       const matrix = el.getCTM();
@@ -418,12 +419,19 @@ export function parseSvgShapes(text: string): { id: string | null; pts: Polygon 
       const w = Math.max(...xs) - Math.min(...xs);
       const h = Math.max(...ys) - Math.min(...ys);
       // Ignore frames and backgrounds covering most of the picture, and stray dots.
+      if (w * h > 0.3) tooLarge++;
       if (w * h > 0.3 || w < 0.003 || h < 0.003) return;
       const poly = simplify(pts, 0.0012).map(([x, y]) => [clamp01(x), clamp01(y)]);
       // Outlines exported by Spraylog carry their id, so boulders keep pointing at the same hold.
       const id = /^hold-([A-Za-z0-9-]{1,40})$/.exec(el.id)?.[1] ?? null;
       if (poly.length >= 3) shapes.push({ id, pts: poly });
     });
+    if (!shapes.length && tooLarge) {
+      // Typical for an export of only the selection: the file is as small as one hold, so its position on the wall is lost.
+      throw new Error(
+        "Das SVG ist nur so groß wie der Umriss selbst. Exportiere die ganze Zeichenfläche in Fotogröße (nicht nur die Auswahl), mit allen Griffen in einer Datei.",
+      );
+    }
     if (!shapes.length) throw new Error("Im SVG wurden keine Umrisse gefunden.");
     return shapes.slice(0, 800);
   } finally {
