@@ -544,3 +544,105 @@ html.lock-scroll body {
     text-align: center;
   }
 }
+
+/* ------------------------------------------------------------------ sheets
+   Sheets and alerts move only with transforms (no layout per frame), on the
+   curve iOS uses for its own sheets. The keyboard offset is a separate
+   `translate`, so it can glide while the open animation uses `transform`. */
+
+:root {
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Close to the curve of the iOS keyboard. */
+  --ease-keyboard: cubic-bezier(0.38, 0.7, 0.125, 1);
+}
+
+.sheet {
+  translate: 0 calc(-1 * var(--kb-inset, 0px));
+  transition: translate 400ms var(--ease-keyboard);
+  will-change: transform, translate;
+  backface-visibility: hidden;
+}
+.sheet[data-state="open"] {
+  animation: sheet-in 460ms var(--ease-sheet);
+}
+.sheet[data-state="closed"] {
+  animation: sheet-out 280ms var(--ease-sheet) forwards;
+}
+@keyframes sheet-in {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+.sheet-overlay[data-state="open"] {
+  animation: overlay-in 320ms ease-out;
+}
+.sheet-overlay[data-state="closed"] {
+  animation: overlay-out 260ms ease-in forwards;
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.alert-box {
+  will-change: transform, opacity;
+}
+.alert-box[data-state="open"] {
+  animation: alert-in 260ms var(--ease-sheet);
+}
+.alert-box[data-state="closed"] {
+  animation: overlay-out 160ms ease-in forwards;
+}
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+/* Centred dialogs on wide screens. */
+@media (min-width: 640px) {
+  .sheet {
+    translate: none;
+  }
+  .sheet[data-state="open"] {
+    animation: alert-in 300ms var(--ease-sheet);
+  }
+  .sheet[data-state="closed"] {
+    animation: overlay-out 180ms ease-in forwards;
+  }
+}
+
+/* Inside a sheet the glass has nothing to show through: a solid surface is identical and far cheaper to animate. */
+[role="dialog"] .glass,
+[role="dialog"] .glass-prominent {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[role="dialog"] .glass {
+  background: hsl(var(--secondary));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .sheet[data-state="open"],
+  .alert-box[data-state="open"] {
+    transition: none;
+    animation: overlay-in 200ms ease-out;
+  }
+  .sheet[data-state="closed"] {
+    animation: overlay-out 160ms ease-in forwards;
+  }
+}

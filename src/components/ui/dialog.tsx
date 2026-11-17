@@ -19,7 +19,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/40  data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "sheet-overlay fixed inset-0 z-50 bg-black/40",
       className
     )}
     {...props}
@@ -36,9 +36,14 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed inset-x-0 bottom-[var(--kb-inset,0px)] z-50 grid max-h-[min(92dvh,calc(var(--vvh,100dvh)-12px))] w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden transition-[bottom] ease-out rounded-t-[20px] bg-[hsl(var(--sheet))] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom sm:inset-0 sm:bottom-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-[20px]",
+        "sheet fixed inset-x-0 bottom-0 z-50 grid max-h-[min(92dvh,calc(var(--vvh,100dvh)-12px))] w-full grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-[20px] bg-[hsl(var(--sheet))] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:inset-0 sm:m-auto sm:h-fit sm:max-w-md sm:rounded-[20px]",
         className
       )}
+      // Like iOS sheets: open without putting the cursor into the first field, so no keyboard pops up.
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement | null)?.focus({ preventScroll: true });
+      }}
       // Tapping a toast (e.g. its undo action) must not dismiss the sheet underneath.
       onPointerDownOutside={(e) => {
         if ((e.target as Element | null)?.closest("[data-sonner-toaster]")) e.preventDefault();
