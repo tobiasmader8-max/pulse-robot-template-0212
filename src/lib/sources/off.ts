@@ -6,8 +6,7 @@ const BASE = "https://world.openfoodfacts.org";
 const FIELDS = [
   "code", "product_name", "product_name_de", "generic_name_de", "brands", "nutriments", "nutrition_data_per",
   "serving_size", "serving_quantity", "serving_quantity_unit", "product_quantity", "product_quantity_unit",
-  "nutriscore_grade", "nova_group", "allergens_tags", "traces_tags", "additives_tags",
-  "ingredients_text_de", "ingredients_text", "image_front_small_url",
+  "image_front_small_url",
 ].join(",");
 
 /** Open Food Facts liefert alle *_100g-Werte in Gramm; Faktor rechnet in unsere Einheit um. */
@@ -20,18 +19,6 @@ const MAP: [NutrientKey, string, number][] = [
   ["iron", "iron", 1e3], ["magnesium", "magnesium", 1e3], ["potassium", "potassium", 1e3], ["zinc", "zinc", 1e3],
   ["iodine", "iodine", 1e6], ["selenium", "selenium", 1e6], ["phosphorus", "phosphorus", 1e3],
 ];
-
-const ALLERGENS: Record<string, string> = {
-  gluten: "Gluten", milk: "Milch", eggs: "Ei", nuts: "Schalenfrüchte", peanuts: "Erdnüsse", soybeans: "Soja",
-  fish: "Fisch", crustaceans: "Krebstiere", molluscs: "Weichtiere", celery: "Sellerie", mustard: "Senf",
-  "sesame-seeds": "Sesam", "sulphur-dioxide-and-sulphites": "Sulfite", lupin: "Lupine",
-};
-/** Tags wie "en:milk". Manche Produkte haben mehrere davon samt Steuerzeichen in einem einzigen Tag. */
-const names = (tags: unknown) => {
-  if (!Array.isArray(tags)) return undefined;
-  const keys = tags.flatMap((t) => String(t).split(/[\p{Cc}\s,]+/u)).map((t) => t.replace(/^(?:[a-z]{2}:)+/, ""));
-  return [...new Set(keys.filter(Boolean).map((k) => ALLERGENS[k] ?? k.replace(/-/g, " ")))];
-};
 
 const text = (v: unknown) => {
   const s = Array.isArray(v) ? v.join(", ") : typeof v === "string" ? v : "";
@@ -65,14 +52,6 @@ export function parseOff(p: Raw): Food | undefined {
   const pack = num(p.product_quantity);
   if (pack && pack !== serving && pack <= 3000) servings.push({ label: "Packung", amount: pack });
 
-  const score = String(p.nutriscore_grade ?? "");
-  const nova = Number(p.nova_group);
-  const allergens = names(p.allergens_tags);
-  const traces = names(p.traces_tags);
-  const additives = Array.isArray(p.additives_tags)
-    ? p.additives_tags.map((t) => String(t).replace(/^[a-z]{2}:/, "").toUpperCase().replace(/^E(\d+)([A-Z]*)$/, (_, n, s) => `E ${n}${s.toLowerCase()}`))
-    : undefined;
-  const ingredients = text(p.ingredients_text_de) ?? text(p.ingredients_text);
   const image = text(p.image_front_small_url);
   return {
     id: `off:${code}`,
@@ -84,13 +63,6 @@ export function parseOff(p: Raw): Food | undefined {
     per100,
     servings,
     image: image?.startsWith("https://") ? image : undefined,
-    nutriScore: /^[a-e]$/.test(score) ? (score as Food["nutriScore"]) : undefined,
-    nova: nova >= 1 && nova <= 4 ? (nova as Food["nova"]) : undefined,
-    // Leere Liste ohne Zutatenverzeichnis heißt "nicht erfasst", nicht "enthält nichts".
-    allergens: allergens?.length || ingredients ? allergens : undefined,
-    traces: traces?.length ? traces : undefined,
-    additives: additives?.length || ingredients ? additives : undefined,
-    ingredients,
     updatedAt: Date.now(),
   };
 }

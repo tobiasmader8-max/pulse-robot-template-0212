@@ -1,16 +1,15 @@
 import { useRef, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Card, Choice, Field, Hint, NumField, Page, Section, TextButton } from "@/components/kit";
+import { Card, Choice, Field, Hint, Page, Section } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { GoalFields, PersonFields, type Draft } from "@/features/onboarding/ProfileFields";
 import { exportJson, importBackup, parseBackup, toCsv, wipe } from "@/lib/backup";
 import { todayISO } from "@/lib/dates";
-import { db, latestWeight, useSettings, useTargets, type Settings } from "@/lib/db";
-import { fmt, minKcal, type Profile, type TargetRow, type Targets } from "@/lib/nutrition";
-import { profileProblem, refreshTargets, saveTargets } from "@/lib/profile";
+import { db, latestWeight, useSettings } from "@/lib/db";
+import { GoalCard } from "./GoalCard";
 
 /** In der installierten App gibt es keinen Download, dort hilft das Teilen-Menü. Liefert false bei Abbruch. */
 async function shareFile(name: string, type: string, text: string) {
@@ -29,61 +28,14 @@ async function shareFile(name: string, type: string, text: string) {
   return true;
 }
 
-function ProfileCard({ settings }: { settings: Settings }) {
-  const [p, setP] = useState<Draft>(settings.profile);
-  const [error, setError] = useState<string>();
-  const change = (x: Partial<Draft>) => { setP({ ...p, ...x }); setError(undefined); };
-  const save = async () => {
-    const problem = profileProblem(p, await latestWeight());
-    if (problem) return setError(problem);
-    await db.settings.update("me", { profile: p as Profile });
-    await refreshTargets();
-    toast("Profil gespeichert");
-  };
-  return (
-    <Card className="grid gap-4">
-      <PersonFields value={p} onChange={change} />
-      <GoalFields value={p} onChange={change} />
-      {error && <Hint tone="warn">{error}</Hint>}
-      <Button className="h-12" onClick={save}>Profil speichern</Button>
-    </Card>
-  );
-}
-
-function TargetCard({ settings, current }: { settings: Settings; current: TargetRow }) {
-  const [t, setT] = useState<Partial<Targets>>(current);
-  const fromMacros = (t.protein ?? 0) * 4 + (t.carbs ?? 0) * 4 + (t.fat ?? 0) * 9;
-  const ok = !!t.kcal && t.kcal >= 500 && t.kcal <= 10_000 && [t.protein, t.carbs, t.fat].every((v) => v !== undefined);
-  const set = (k: keyof Targets) => (v?: number) => setT((old) => ({ ...old, [k]: v }));
-  const save = async () => {
-    await saveTargets(t as Targets);
-    await db.settings.update("me", { manualTargets: true });
-    toast("Ziel gilt ab heute");
-  };
-  return (
-    <Card className="grid gap-3">
-      <Hint>{settings.manualTargets ? "Von Hand gesetzt" : "Wird aus Profil und Gewicht berechnet. Speicherst du hier eigene Werte, bleiben sie fest."}</Hint>
-      <NumField label="Energie" suffix="kcal" value={t.kcal} onValue={set("kcal")} />
-      <NumField label="Kohlenhydrate" suffix="g" value={t.carbs} onValue={set("carbs")} />
-      <NumField label="Eiweiß" suffix="g" value={t.protein} onValue={set("protein")} />
-      <NumField label="Fett" suffix="g" value={t.fat} onValue={set("fat")} />
-      {ok && Math.abs(fromMacros - t.kcal!) > t.kcal! * 0.05 && <Hint>Die drei Nährstoffe ergeben zusammen {fmt(fromMacros)} kcal</Hint>}
-      {!!t.kcal && t.kcal < minKcal(settings.profile.sex) && <Hint tone="warn">Unter {fmt(minKcal(settings.profile.sex))} kcal am Tag fehlen dem Körper leicht wichtige Nährstoffe. Mach das nur mit ärztlicher Begleitung.</Hint>}
-      <Button className="h-12" disabled={!ok} onClick={save}>Eigenes Ziel speichern</Button>
-      {settings.manualTargets && <TextButton onClick={async () => { await db.settings.update("me", { manualTargets: false }); await refreshTargets(); toast("Ziel wird wieder berechnet"); }}>Wieder berechnen lassen</TextButton>}
-    </Card>
-  );
-}
-
 export default function SettingsPage() {
   const settings = useSettings();
-  const targets = useTargets();
+  const weight = useLiveQuery(async () => (await latestWeight()) ?? null);
   const { theme = "system", setTheme } = useTheme();
   const [key, setKey] = useState<string>();
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: string; run: () => Promise<unknown> }>();
   const file = useRef<HTMLInputElement>(null);
-  const current = targets?.[targets.length - 1];
-  if (!settings || !current) return null;
+  if (!settings || weight === undefined) return null;
 
   const backup = async () => {
     if (!(await shareFile(`tagwaage-${todayISO()}.json`, "application/json", await exportJson()))) return;
@@ -101,15 +53,15 @@ export default function SettingsPage() {
   };
   return (
     <Page title="Einstellungen" back="/">
-      <Section title="Tagesziel" className="mt-2"><TargetCard key={`${current.from}${current.kcal}${current.protein}${settings.manualTargets}`} settings={settings} current={current} /></Section>
+      <Section title="Mein Ziel" className="mt-2"><GoalCard key={JSON.stringify([settings.goal, weight])} goal={settings.goal} weight={weight ?? undefined} /></Section>
       <Section title="Sport">
-        <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Verbrannte Kalorien darfst du dann zusätzlich essen</span></span>
+        <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Tagesziel um die verbrannten Kalorien</span></span>
           <Switch checked={settings.addActivity} onCheckedChange={(addActivity) => void db.settings.update("me", { addActivity })} /></label></Card>
       </Section>
       <Section title="Darstellung"><Choice label="Farben" value={theme} onChange={setTheme} options={[{ value: "system", label: "Wie iPhone" }, { value: "light", label: "Hell" }, { value: "dark", label: "Dunkel" }]} /></Section>
       <Section title="Daten sichern">
         <Card className="grid gap-3">
-          <Hint>Alles liegt nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind die Daten weg. Sichere das Backup deshalb regelmäßig in „Dateien“.</Hint>
+          <Hint>Alle Daten liegen nur auf diesem Gerät und verschwinden mit der App.</Hint>
           <Button className="h-12" onClick={backup}>Backup sichern</Button>
           <Button variant="secondary" className="h-12" onClick={() => file.current?.click()}>Backup einspielen</Button>
           <Button variant="secondary" className="h-12" onClick={async () => shareFile(`tagebuch-${todayISO()}.csv`, "text/csv", toCsv(await db.entries.orderBy("date").toArray()))}>Tagebuch als CSV</Button>
@@ -117,7 +69,6 @@ export default function SettingsPage() {
           <Hint>{settings.lastBackup ? `Letztes Backup am ${new Date(settings.lastBackup).toLocaleDateString("de-DE")}` : "Noch kein Backup"}</Hint>
         </Card>
       </Section>
-      <Section title="Profil"><ProfileCard settings={settings} /></Section>
       <Section title="US-Datenbank">
         <Card className="grid gap-3">
           <Field label="Eigener USDA-Schlüssel, optional" value={key ?? settings.usdaKey ?? ""} onChange={(e) => setKey(e.target.value)} autoCapitalize="none" spellCheck={false} />

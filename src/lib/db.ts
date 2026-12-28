@@ -1,7 +1,7 @@
 import Dexie, { type EntityTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { ISODate } from "./dates";
-import type { Nutrients, Portioned, Profile, TargetRow } from "./nutrition";
+import { goalFromTargets, type GoalConfig, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
 
 export type SourceId = "own" | "off" | "usda" | "bls";
 export const SOURCE_LABEL: Record<SourceId, string> = {
@@ -22,13 +22,6 @@ export type Food = {
   per100: Nutrients;
   servings: { label: string; amount: number }[];
   image?: string;
-  nutriScore?: "a" | "b" | "c" | "d" | "e";
-  nova?: 1 | 2 | 3 | 4;
-  /** undefined = keine Angabe */
-  allergens?: string[];
-  traces?: string[];
-  additives?: string[];
-  ingredients?: string;
   updatedAt: number;
   lastUsed?: number;
   lastAmount?: number;
@@ -59,8 +52,7 @@ export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
 export type Settings = {
   id: "me";
-  profile: Profile;
-  manualTargets: boolean;
+  goal: GoalConfig;
   addActivity: boolean;
   usdaKey?: string;
   createdAt: number;
@@ -84,6 +76,19 @@ db.version(1).stores({
   measurements: "date",
   targets: "from",
   settings: "id",
+});
+
+// Version 2: eigenes Ziel statt Profil. Tagebuch, Rezepte und Messungen bleiben unverändert.
+db.version(2).upgrade(async (tx) => {
+  const last = await tx.table<TargetRow>("targets").orderBy("from").last();
+  await tx.table("settings").toCollection().modify((s) => {
+    s.goal = goalFromTargets(last);
+    delete s.profile;
+    delete s.manualTargets;
+  });
+  await tx.table("foods").toCollection().modify((f) => {
+    for (const k of ["nutriScore", "nova", "allergens", "traces", "additives", "ingredients"]) delete f[k];
+  });
 });
 
 /** crypto.randomUUID gibt es nur über HTTPS; der Ersatz hält lokale Tests im WLAN am Laufen. */
@@ -124,7 +129,7 @@ export async function addEntries(items: Item[], date: ISODate, meal: Meal) {
   return entries.map((e) => e.id);
 }
 
-/** undefined = lädt noch, null = noch nicht eingerichtet */
+/** undefined = lädt noch, null = noch keine Startwerte */
 export const useSettings = () => useLiveQuery(async () => (await db.settings.get("me")) ?? null);
 export const useTargets = () => useLiveQuery(() => db.targets.orderBy("from").toArray());
 export const latestWeight = async () =>

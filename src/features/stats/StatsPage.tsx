@@ -31,7 +31,6 @@ export default function StatsPage() {
   const n = logged.length;
   const avg = (f: (r: (typeof rows)[number]) => number) => logged.reduce((a, r) => a + f(r), 0) / Math.max(n, 1);
   const kcal = avg((r) => r.total!.kcal ?? 0), budget = avg((r) => r.budget);
-  const near = logged.filter((r) => Math.abs((r.total!.kcal ?? 0) - r.budget) <= r.budget * 0.1).length;
   const all = sum(data.entries.map(nutrientsOf));
   const run = streak(data.dates, today);
   const ticks = niceTicks(0, Math.max(...rows.map((r) => Math.max(r.budget, r.total?.kcal ?? 0))) * 1.05);
@@ -66,19 +65,26 @@ export default function StatsPage() {
           </Card>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Card><p className="text-sm text-muted-foreground">In Folge erfasst</p><p className="mt-1 text-3xl font-semibold">{run} <span className="text-base font-normal">{run === 1 ? "Tag" : "Tage"}</span></p></Card>
-            <Card><p className="text-sm text-muted-foreground">Nah am Ziel (±10 %)</p><p className="mt-1 text-3xl font-semibold">{near} <span className="text-base font-normal">von {n}</span></p></Card>
+            <Card><p className="text-sm text-muted-foreground">Erfasst</p><p className="mt-1 text-3xl font-semibold">{n} <span className="text-base font-normal">von {range} Tagen</span></p></Card>
           </div>
           <Section title="Nährstoffe im Schnitt">
             <Card className="grid gap-3">
               {(["carbs", "protein", "fat"] as const).map((k) => <Meter key={k} label={metaOf(k).label} value={avg((r) => r.total![k] ?? 0)} max={avg((r) => r.target[k])} />)}
-              {(["fiber", "sugar", "satFat", "salt"] as const).map((k) => {
-                const v = all.total[k] === undefined ? undefined : all.total[k]! / n;
-                return <Meter key={k} label={{ fiber: "Ballaststoffe", sugar: "Zucker", satFat: "Gesättigte Fettsäuren", salt: "Salz" }[k]} value={v} max={metaOf(k).ref} detail={v === undefined ? undefined : `${fmtNutrient(k, v)}, Richtwert ${fmt(metaOf(k).ref)} g${all.known[k]! < all.count ? `, aus ${all.known[k]} von ${all.count} Einträgen` : ""}`} />;
-              })}
+              <dl>
+                {(["fiber", "sugar", "satFat", "salt"] as const).map((k) => (
+                  <div key={k} className="flex flex-wrap justify-between gap-x-2 border-t py-2 text-sm last:pb-0">
+                    <dt>{{ fiber: "Ballaststoffe", sugar: "Zucker", satFat: "Gesättigte Fettsäuren", salt: "Salz" }[k]}</dt>
+                    <dd className="tabular-nums text-muted-foreground">
+                      {fmtNutrient(k, all.total[k] === undefined ? undefined : all.total[k]! / n)}
+                      {all.total[k] !== undefined && all.known[k]! < all.count && `, aus ${all.known[k]} von ${all.count} Einträgen`}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </Card>
           </Section>
           <Section title="Vitamine und Mineralstoffe">
-            <Hint>Anteil am EU-Referenzwert pro Tag. Viele Produkte machen dazu keine Angabe, die echten Werte liegen daher meist höher.</Hint>
+            <Hint>In Prozent des EU-Tageswerts</Hint>
             <Card className="mt-3 grid gap-3">
               {MICRO_KEYS.filter((k) => all.total[k] !== undefined).map((k) => {
                 const v = all.total[k]! / n;

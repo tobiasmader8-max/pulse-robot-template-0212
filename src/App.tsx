@@ -9,10 +9,10 @@ import { Toaster } from "@/components/ui/sonner";
 import { AddPage } from "@/features/add/AddPage";
 import { ActivityPage } from "@/features/activity/ActivityPage";
 import { DiaryPage } from "@/features/diary/DiaryPage";
-import { Onboarding } from "@/features/onboarding/Onboarding";
 import { EntryPage, FoodPage } from "@/features/product/FoodPage";
 import { OwnFoodPage } from "@/features/product/OwnFoodForm";
 import { useSettings } from "@/lib/db";
+import { ensureDefaults } from "@/lib/goal";
 
 const BodyPage = lazy(() => import("@/features/body/BodyPage"));
 const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
@@ -36,8 +36,10 @@ function UpdatePrompt() {
 
 function Content() {
   const settings = useSettings();
-  if (settings === undefined) return null;
-  if (settings === null) return <Onboarding />;
+  useEffect(() => {
+    if (settings === null) void ensureDefaults();
+  }, [settings]);
+  if (!settings) return null;
   return (
     <Suspense fallback={null}>
         <Routes>

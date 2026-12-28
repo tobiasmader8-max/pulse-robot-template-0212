@@ -48,8 +48,6 @@ export function DiaryPage() {
   const eaten = day.total.total.kcal ?? 0;
   const left = budget - eaten;
   const unknownKcal = day.total.count - (day.total.known.kcal ?? 0);
-  const since = settings.lastBackup ?? settings.createdAt;
-  const backupDue = Date.now() - since > 14 * 86_400_000;
 
   const saveMeal = async (m: Meal) => {
     const id = newId();
@@ -75,13 +73,14 @@ export function DiaryPage() {
       </div>
 
       <Card className="mt-2">
-        <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "über dem Ziel"}</span></p>
+        <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
-        <p className="text-sm tabular-nums text-muted-foreground">
+        <Link to="/settings" className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
           {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && settings.addActivity && ` + ${fmt(burned)} Sport`}
-        </p>
+        <ChevronRight aria-hidden className="ml-1 size-4" strokeWidth={1.5} />
+        </Link>
         {unknownKcal > 0 && <p className="mt-1 text-sm">{unknownKcal === 1 ? "Ein Eintrag hat" : `${unknownKcal} Einträge haben`} keine Kalorienangabe und {unknownKcal === 1 ? "fehlt" : "fehlen"} in der Summe</p>}
-        <div className="mt-4 grid gap-3">
+        <div className="mt-2 grid gap-3">
           <Meter label="Kohlenhydrate" value={day.total.total.carbs ?? 0} max={target.carbs} />
           <Meter label="Eiweiß" value={day.total.total.protein ?? 0} max={target.protein} />
           <Meter label="Fett" value={day.total.total.fat ?? 0} max={target.fat} />
@@ -138,9 +137,6 @@ export function DiaryPage() {
       </Card>
 
       {day.total.count > 0 && <Section title="Der ganze Tag"><NutritionTable base={day.total.total} baseLabel="Summe" /></Section>}
-      {backupDue && day.total.count > 0 && (
-        <p className="mt-6 text-sm text-muted-foreground">Dein letztes Backup liegt über zwei Wochen zurück. <Link to="/settings" className="font-medium text-needle underline underline-offset-4">Jetzt sichern</Link></p>
-      )}
     </Page>
   );
 }

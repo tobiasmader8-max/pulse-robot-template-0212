@@ -6,9 +6,9 @@ Kalorien- und Nährwert-Tagebuch als Web-App für das iPhone. Barcode-Scan, Reze
 
 1. Die veröffentlichte Adresse in Safari öffnen
 2. „Teilen“, dann „Zum Home-Bildschirm“
-3. Tagwaage vom Home-Bildschirm öffnen und einrichten
+3. Tagwaage vom Home-Bildschirm öffnen
 
-Erst installieren, dann einrichten: Safari und die installierte App haben getrennte Speicher. Wer die App vom Home-Bildschirm löscht, löscht auch die Daten. Backups gibt es in den Einstellungen.
+Safari und die installierte App haben getrennte Speicher. Wer die App vom Home-Bildschirm löscht, löscht auch die Daten. Backups gibt es in den Einstellungen.
 
 ## Veröffentlichen
 
@@ -31,7 +31,8 @@ Die Kamera funktioniert nur über HTTPS oder `localhost`.
 
 | Pfad | Inhalt |
 | --- | --- |
-| `src/lib/nutrition.ts` | Nährstoffe, Ziele, Summen, Trend und Prognose |
+| `src/lib/nutrition.ts` | Nährstoffe, Zielrechnung, Summen, Gewichtstrend |
+| `src/lib/goal.ts` | Ziel speichern, an neues Gewicht anpassen |
 | `src/lib/db.ts` | IndexedDB-Tabellen (Dexie) |
 | `src/lib/sources/` | Open Food Facts, USDA, BLS und die Reihenfolge der Abfrage |
 | `src/lib/backup.ts` | Export, geprüfter Import, CSV |
