@@ -1,0 +1,134 @@
+import { useId, useState, type ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Input } from "@/components/ui/input";
+import { fmt, parseNum } from "@/lib/nutrition";
+import { cn } from "@/lib/utils";
+
+/** Zurück, auch wenn die Seite direkt geöffnet wurde und es keinen Verlauf gibt. */
+export function useBack(fallback = "/") {
+  const navigate = useNavigate();
+  return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback, { replace: true }));
+}
+
+export function Page({ title, back, onBack, action, children, className }: {
+  title: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; children: ReactNode; className?: string;
+}) {
+  const goBack = useBack(back);
+  return (
+    <main className={cn("mx-auto max-w-lg px-4 pb-32 pt-[env(safe-area-inset-top)]", className)}>
+      <header className="flex min-h-14 items-center gap-1 py-2">
+        {(back || onBack) && (
+          <button type="button" onClick={onBack ?? goBack} aria-label="Zurück" className="-ml-3 grid size-11 shrink-0 place-items-center rounded-lg">
+            <ChevronLeft className="size-6" strokeWidth={1.5} />
+          </button>
+        )}
+        <h1 className="min-w-0 flex-1 break-words text-2xl font-semibold leading-tight">{title}</h1>
+        {action}
+      </header>
+      {children}
+    </main>
+  );
+}
+
+export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn("rounded-2xl border bg-card p-4", className)} {...p} />
+);
+
+export function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cn("mt-6", className)}>
+      <div className="mb-2 flex min-h-8 items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export const TextButton = ({ className, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button type="button" className={cn("-mx-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-needle disabled:opacity-50", className)} {...p} />
+);
+
+export const Hint = ({ children, tone }: { children: ReactNode; tone?: "warn" }) => (
+  <p role={tone === "warn" ? "alert" : undefined} className={cn("text-sm leading-5 text-muted-foreground", tone === "warn" && "border-l-2 border-needle pl-3 text-foreground")}>{children}</p>
+);
+
+export function Field({ label, suffix, hint, ...p }: { label: string; suffix?: string; hint?: string } & React.ComponentProps<typeof Input>) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-sm text-muted-foreground">{label}</label>
+      <div className="relative">
+        <Input id={id} aria-describedby={hint ? `${id}-h` : undefined} autoComplete="off" {...p}
+          className={cn("h-12 rounded-lg bg-card text-base md:text-base", suffix && "pr-16", p.className)} />
+        {suffix && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">{suffix}</span>}
+      </div>
+      {hint && <p id={`${id}-h`} className="mt-1 text-sm text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+export const numText = (n: number | undefined) => (n === undefined ? "" : String(Math.round(n * 1000) / 1000).replace(".", ","));
+
+/** Zahlenfeld mit Dezimalkomma. Meldet undefined, solange der Inhalt keine gültige Zahl ist. */
+export function NumField({ value, onValue, ...p }: { value: number | undefined; onValue: (n: number | undefined) => void } & Omit<React.ComponentProps<typeof Field>, "value" | "onChange">) {
+  const [text, setText] = useState(() => numText(value));
+  // Änderungen von außen übernehmen, die eigene Eingabe ("1,") aber nicht umschreiben.
+  if (parseNum(text) !== value && !(value === undefined && text !== "")) setText(numText(value));
+  return (
+    <Field inputMode="decimal" {...p} value={text}
+      aria-invalid={text !== "" && parseNum(text) === undefined}
+      onChange={(e) => { setText(e.target.value); onValue(parseNum(e.target.value)); }} />
+  );
+}
+
+export function Choice<T extends string | number>({ label, value, options, onChange, stacked }: {
+  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; stacked?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset>
+      <legend className="mb-1 text-sm text-muted-foreground">{label}</legend>
+      <div className={cn(stacked ? "grid gap-2" : "grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1")}>
+        {options.map((o) => (
+          <label key={o.value} className={cn(
+            "relative cursor-pointer rounded-md transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+            stacked ? "flex min-h-14 flex-col justify-center rounded-lg border bg-card px-4 py-2 has-[:checked]:border-foreground"
+              : "grid min-h-11 place-items-center px-1 text-center text-sm font-medium text-muted-foreground has-[:checked]:bg-card has-[:checked]:text-foreground dark:has-[:checked]:bg-foreground/20")}>
+            <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+            <span className={cn(stacked && "font-medium")}>{o.label}</span>
+            {o.hint && <span className="text-sm text-muted-foreground">{o.hint}</span>}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Meter({ label, value, max, unit = "g", detail }: { label: string; value: number | undefined; max: number; unit?: string; detail?: string }) {
+  const pct = max > 0 ? Math.min(100, ((value ?? 0) / max) * 100) : 0;
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
+        <span>{label}</span>
+        <span className="tabular-nums text-muted-foreground">
+          {value === undefined ? "keine Angabe" : detail ?? <><span className="font-medium text-foreground">{fmt(value)}</span> / {fmt(max)} {unit}</>}
+        </span>
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div className="h-full rounded-full bg-foreground" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function NoticeEmpty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-dashed px-4 py-8 text-center">
+      <p className="font-medium">{title}</p>
+      {children && <div className="mt-1 text-sm text-muted-foreground">{children}</div>}
+    </div>
+  );
+}
