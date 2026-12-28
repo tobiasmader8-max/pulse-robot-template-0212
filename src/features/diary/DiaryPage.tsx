@@ -76,9 +76,9 @@ export function DiaryPage() {
         </div>
         <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center justify-self-end rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link>
       </div>}>
-      <div className="mt-1 flex items-center justify-end gap-2">
-        {target.typed && <div className="min-w-0 flex-1"><Select<DayType | "fit"> inline label="Tagesart" value={goal.type} onChange={(type) => void setDay(date, { type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "Aus FIT-Datei" }] : [])]} /></div>}
-        {date !== today && <TextButton className="mx-0 shrink-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
+      <div className="mt-1 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {target.typed && <div className="col-start-2 min-w-0"><Select<DayType | "fit"> inline label="Tagesart" value={goal.type} onChange={(type) => void setDay(date, { type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "Aus FIT-Datei" }] : [])]} /></div>}
+        {date !== today && <TextButton className="mx-0 -mr-2 col-start-3 justify-self-end whitespace-nowrap" onClick={() => setDate(today)}>Zu heute</TextButton>}
       </div>
       <Card className="mt-3">
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>

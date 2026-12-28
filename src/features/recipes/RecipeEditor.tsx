@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page } from "@/components/kit";
+import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section, TextButton } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { FoodPicker } from "@/features/add/FoodPicker";
 import { db, foodItem, newId, type Item, type Recipe } from "@/lib/db";
@@ -48,21 +48,24 @@ function Editor({ recipe }: { recipe: Recipe | null }) {
   return (
     <Page title={recipe ? "Bearbeiten" : kind === "recipe" ? "Neues Rezept" : "Neue Mahlzeit"} back="/recipes">
       <Card className="grid gap-4">
-        <Choice<Recipe["kind"]> label="Art" value={kind} onChange={setKind} options={[{ value: "recipe", label: "Rezept" }, { value: "meal", label: "Mahlzeit" }]} />
+        <Choice<Recipe["kind"]> wide hideLabel label="Art" value={kind} onChange={setKind} options={[{ value: "recipe", label: "Rezept" }, { value: "meal", label: "Mahlzeit" }]} />
         <Hint>{kind === "recipe" ? "Gekochtes mit mehreren Portionen, wird portionsweise eingetragen" : "Oft zusammen Gegessenes, jede Zutat wird einzeln eingetragen"}</Hint>
         <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
         {kind === "recipe" && <NumField label="Ergibt" suffix="Portionen" value={portions} onValue={setPortions} />}
       </Card>
-      <ul className="mt-3 grid gap-3">
-        {rows.map((r) => (
-          <li key={r.key}><Card className="flex items-end gap-2">
-            <div className="min-w-0 flex-1"><NumField label={r.name} suffix={r.unit === "portion" ? "Portionen" : r.unit === "quick" ? "×" : r.unit} value={r.amount} onValue={(amount) => setRows((all) => all.map((x) => (x.key === r.key ? { ...x, amount } : x)))} /></div>
-            <button type="button" aria-label={`${r.name} entfernen`} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} className="-mr-2 grid size-12 place-items-center rounded-lg text-muted-foreground"><Trash2 className="size-4" strokeWidth={1.5} /></button>
-          </Card></li>
-        ))}
-      </ul>
-      <Button variant="secondary" className="mt-3 h-12 w-full" onClick={() => setPicking(true)}>Zutat hinzufügen</Button>
-      {kcal !== undefined && <p className="mt-4 text-sm"><span className="font-semibold">{fmt(kcal)} kcal</span> {kind === "recipe" ? "je Portion" : "gesamt"}</p>}
+      <Section title="Zutaten" action={kcal !== undefined && <span className="text-sm tabular-nums text-muted-foreground"><span className="font-medium text-foreground">{fmt(kcal)} kcal</span> {kind === "recipe" ? "je Portion" : "gesamt"}</span>}>
+        <Card className="py-1">
+          {rows.length > 0 && <ul className="divide-y border-b">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center gap-1">
+                <NumField row label={r.name} suffix={r.unit === "portion" || r.unit === "quick" ? "×" : r.unit} className="pr-8" value={r.amount} onValue={(amount) => setRows((all) => all.map((x) => (x.key === r.key ? { ...x, amount } : x)))} />
+                <button type="button" aria-label={`${r.name} entfernen`} onClick={() => setRows(rows.filter((x) => x.key !== r.key))} className="-mr-3 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground"><Trash2 className="size-4" strokeWidth={1.5} /></button>
+              </li>
+            ))}
+          </ul>}
+          <TextButton onClick={() => setPicking(true)}><Plus className="size-4" strokeWidth={1.5} />Zutat hinzufügen</TextButton>
+        </Card>
+      </Section>
       {error && <div className="mt-4"><Hint tone="warn">{error}</Hint></div>}
       <Button className="mt-4 h-12 w-full text-base" onClick={save}>Speichern</Button>
     </Page>

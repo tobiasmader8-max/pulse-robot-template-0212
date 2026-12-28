@@ -2,9 +2,10 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Choice, Field, Hint, NumField, Page } from "@/components/kit";
+import { Card, Choice, Field, Hint, NumField, Page, Select, Total } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { useSlot } from "@/features/add/AddPage";
+import { relativeDay } from "@/lib/dates";
 import { db, latestWeight, newId } from "@/lib/db";
 import { FitUpload } from "./FitUpload";
 import { activityKcal, fmt } from "@/lib/nutrition";
@@ -36,17 +37,13 @@ export function ActivityPage() {
     navigate(home);
   };
   return (
-    <Page title="Sport eintragen" back={home}>
+    <Page title="Sport eintragen" subtitle={relativeDay(date, today)} back={home}>
       <FitUpload weight={weight} today={today} />
       <Card className="grid gap-4">
-        <p className="text-5xl font-semibold leading-none">{value ? fmt(value) : "–"}<span className="ml-2 text-base font-normal text-muted-foreground">kcal</span></p>
-        <Choice<"met" | "manual"> label="Kalorien" value={mode} onChange={(m) => { setMode(m); setMinutes(m === "met" ? 30 : undefined); }} options={[{ value: "met", label: "Schätzen" }, { value: "manual", label: "Selbst eingeben" }]} />
+        <Total kcal={value || undefined} />
+        <Choice<"met" | "manual"> wide hideLabel label="Kalorien" value={mode} onChange={(m) => { setMode(m); setMinutes(m === "met" ? 30 : undefined); }} options={[{ value: "met", label: "Schätzen" }, { value: "manual", label: "Selbst eingeben" }]} />
         {met ? (
-          <label className="block"><span className="mb-1 block text-sm text-muted-foreground">Aktivität</span>
-            <select value={sport} onChange={(e) => setSport(Number(e.target.value))} className="h-12 w-full rounded-lg border border-input bg-card px-3 text-base">
-              {SPORTS.map(([n], i) => <option key={n} value={i}>{n}</option>)}
-            </select>
-          </label>
+          <Select label="Aktivität" value={String(sport)} onChange={(v) => setSport(Number(v))} options={SPORTS.map(([label], i) => ({ value: String(i), label }))} />
         ) : (
           <>
             <Field label="Bezeichnung" value={name} onChange={(e) => setName(e.target.value)} />
@@ -56,7 +53,7 @@ export function ActivityPage() {
         <NumField label={met ? "Dauer" : "Dauer, optional"} suffix="Minuten" value={minutes} onValue={setMinutes} />
         <Button className="h-12 text-base" disabled={!ok} onClick={save}>Eintragen</Button>
       </Card>
-      <div className="mt-4"><Hint>{met ? `Geschätzt für ${fmt(weight, 1)} kg, ohne Ruheverbrauch` : "Zum Beispiel die aktiven Kalorien aus der Fitness-App"}</Hint></div>
+      <div className="mt-3"><Hint>{met ? `Geschätzt für ${fmt(weight, 1)} kg, ohne Ruheverbrauch` : "Zum Beispiel die aktiven Kalorien aus der Fitness-App"}</Hint></div>
     </Page>
   );
 }

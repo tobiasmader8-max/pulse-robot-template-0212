@@ -1,21 +1,9 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Card, Field, Hint, TextButton } from "@/components/kit";
+import { Card, Field, Hint, Select, TextButton } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { AI, AI_IDS, AiError, aiErrorText, loadModels, type AiConfig, type AiId, type AiModel } from "@/lib/ai";
 import { db } from "@/lib/db";
-
-function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-sm text-muted-foreground">{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)} className="h-12 w-full rounded-lg border border-input bg-card px-3 text-base">
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-    </div>
-  );
-}
 
 const saveAi = (change: (c: AiConfig) => AiConfig) => db.transaction("rw", db.settings, async () => {
   const s = await db.settings.get("me");

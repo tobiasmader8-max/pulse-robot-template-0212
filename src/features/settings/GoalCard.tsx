@@ -65,9 +65,8 @@ function GoalForm({ type, goal, weight }: { type: DayType; goal: GoalConfig; wei
 
   return (
     <div className="grid gap-4">
-      <p className="font-medium">{DAY_LABEL[type]}</p>
       <NumField label="Kalorien pro Tag" suffix="kcal" value={g.kcal} onValue={(kcal) => set({ kcal })} />
-      <Choice<GoalConfig["mode"]> label="Verteilung" value={g.mode} onChange={setMode}
+      <Choice<GoalConfig["mode"]> wide label="Verteilung" value={g.mode} onChange={setMode}
         options={[{ value: "grams", label: "Gramm" }, { value: "kg", label: "Eiweiß pro kg" }, { value: "percent", label: "Nur Prozent" }]} />
       {byGrams ? (
         <div>

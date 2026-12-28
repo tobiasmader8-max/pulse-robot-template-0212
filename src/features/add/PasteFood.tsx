@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste } from "lucide-react";
-import { Hint, NoticeEmpty } from "@/components/kit";
+import { Card, Hint, NoticeEmpty } from "@/components/kit";
 import { ItemRows, toRows, type Row } from "@/components/ItemRows";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -56,7 +56,8 @@ export function PasteFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
 
   return (
     <div className="grid gap-3">
-      <Button className="h-12" onClick={() => void clipboard()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage einfügen</Button>
+      <Card className="grid gap-3">
+      <Button className="h-12 text-base" onClick={() => void clipboard()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage einfügen</Button>
       {denied && <Hint tone="warn">Die Zwischenablage ist nicht lesbar. Halte das Textfeld gedrückt und tippe auf „Einsetzen“.</Hint>}
       <label className="block"><span className="mb-1 block text-sm text-muted-foreground">Antwort mit Nährwerten</span>
         <Textarea value={text} rows={rows.length ? 3 : 7} spellCheck={false} className="rounded-lg bg-card text-base"
@@ -67,6 +68,7 @@ export function PasteFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
           }}
           onChange={(e) => take(e.target.value, false)} />
       </label>
+      </Card>
       <div aria-live="polite">
         {busy && <Hint>{AI[busy].label} liest den Text</Hint>}
         {!busy && text.trim() && !rows.length && !failed.length && <NoticeEmpty title="Keine Nährwerte erkannt">{canAsk ? undefined : <p>Der Text braucht zum Beispiel „650 kcal“ und „30 g Eiweiß“</p>}</NoticeEmpty>}
