@@ -1,8 +1,8 @@
 import Dexie, { type EntityTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { AiConfig } from "./ai";
-import type { ISODate } from "./dates";
-import { goalFromTargets, type GoalConfig, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
+import { todayISO, type ISODate } from "./dates";
+import { goalFromTargets, PRESETS, targetRow, type DayType, type Goals, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
 
 export type SourceId = "own" | "off" | "usda" | "bls";
 export const SOURCE_LABEL: Record<SourceId, string> = {
@@ -51,9 +51,11 @@ export type Activity = { id: string; date: ISODate; name: string; minutes?: numb
 export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
 export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
+/** Gewählte Tagesart. Ohne Eintrag gilt der Pausetag. */
+export type Day = { date: ISODate; type: DayType };
 export type Settings = {
   id: "me";
-  goal: GoalConfig;
+  goals: Goals;
   addActivity: boolean;
   usdaKey?: string;
   ai?: AiConfig;
@@ -69,6 +71,7 @@ export const db = new Dexie("tagwaage") as Dexie & {
   measurements: EntityTable<Measurement, "date">;
   targets: EntityTable<TargetRow, "from">;
   settings: EntityTable<Settings, "id">;
+  days: EntityTable<Day, "date">;
 };
 db.version(1).stores({
   foods: "id, barcode, lastUsed, favorite, source",
@@ -91,6 +94,15 @@ db.version(2).upgrade(async (tx) => {
   await tx.table("foods").toCollection().modify((f) => {
     for (const k of ["nutriScore", "nova", "allergens", "traces", "additives", "ingredients"]) delete f[k];
   });
+});
+
+// Version 3: ein Ziel je Tagesart. Frühere Tage behalten ihr bisheriges Ziel.
+db.version(3).stores({ days: "date" }).upgrade(async (tx) => {
+  const had = await tx.table("settings").toCollection().modify((s) => {
+    s.goals = PRESETS;
+    delete s.goal;
+  });
+  if (had) await tx.table<TargetRow>("targets").put(targetRow(todayISO(), PRESETS)!);
 });
 
 /** crypto.randomUUID gibt es nur über HTTPS; der Ersatz hält lokale Tests im WLAN am Laufen. */

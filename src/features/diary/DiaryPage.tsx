@@ -3,11 +3,11 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronLeft, ChevronRight, Dumbbell, Plus, Settings as Cog, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Meter, Page, Section, TextButton } from "@/components/kit";
+import { Card, Choice, Meter, Page, Section, TextButton } from "@/components/kit";
 import { NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
 import { addEntries, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
-import { fmt, nutrientsOf, sum, targetFor } from "@/lib/nutrition";
+import { DAY_SHORT, DAY_TYPES, fmt, nutrientsOf, sum, targetFor, type DayType } from "@/lib/nutrition";
 import { DayScale } from "./DayScale";
 
 export const amountText = (e: Item) =>
@@ -32,6 +32,7 @@ export function DiaryPage() {
     entries: await db.entries.where("date").equals(date).sortBy("createdAt"),
     before: await db.entries.where("date").equals(addDays(date, -1)).sortBy("createdAt"),
     activities: await db.activities.where("date").equals(date).sortBy("createdAt"),
+    type: (await db.days.get(date))?.type ?? ("rest" as DayType),
   }), [date]);
   const day = useMemo(() => {
     const entries = data?.entries ?? [];
@@ -39,7 +40,7 @@ export function DiaryPage() {
     const kcal = Object.fromEntries(MEALS.map((m) => [m, sum(byMeal[m].map(nutrientsOf)).total.kcal ?? 0])) as Record<Meal, number>;
     return { byMeal, kcal, total: sum(entries.map(nutrientsOf)) };
   }, [data]);
-  const target = targets && targetFor(targets, date);
+  const target = targets && targetFor(targets, date, data?.type);
   if (!data || !settings || !target) return null;
 
   const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true });
@@ -72,10 +73,11 @@ export function DiaryPage() {
         {date !== today && <TextButton className="ml-auto mr-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
       </div>
 
-      <Card className="mt-2">
+      {target.typed && <div className="mt-1"><Choice<DayType> label="Tagesart" value={data.type} onChange={(type) => void db.days.put({ date, type })} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] }))} /></div>}
+      <Card className="mt-3">
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
-        <Link to="/settings" className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
+        <Link to={`/settings?tag=${data.type}`} className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
           {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && settings.addActivity && ` + ${fmt(burned)} Sport`}
         <ChevronRight aria-hidden className="ml-1 size-4" strokeWidth={1.5} />
         </Link>

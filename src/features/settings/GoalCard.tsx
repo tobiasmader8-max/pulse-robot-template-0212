@@ -3,46 +3,81 @@ import { toast } from "sonner";
 import { Card, Choice, Hint, NumField } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { saveGoal } from "@/lib/goal";
-import { fmt, KCAL_PER_G, targetsFrom, type GoalConfig } from "@/lib/nutrition";
+import { DAY_LABEL, DAY_SHORT, DAY_TYPES, fmt, goalFromTargets, KCAL_PER_G, targetsFrom, type DayType, type GoalConfig, type Goals } from "@/lib/nutrition";
 
 const ROWS = [["protein", "Eiweiß"], ["carbs", "Kohlenhydrate"], ["fat", "Fett"]] as const;
 /** undefined heißt: Feld ist gerade leer. */
-type Draft = { [K in keyof Omit<GoalConfig, "mode" | "pct">]: number | undefined } & Pick<GoalConfig, "mode"> & { pct: Partial<GoalConfig["pct"]> };
+type Draft = { [K in keyof Omit<GoalConfig, "mode" | "pct" | "grams">]: number | undefined } & Pick<GoalConfig, "mode"> & { pct: Partial<GoalConfig["pct"]>; grams: Partial<GoalConfig["grams"]> };
 
-export function GoalCard({ goal, weight }: { goal: GoalConfig; weight?: number }) {
+export function GoalCard({ goals, weight, initial }: { goals: Goals; weight?: number; initial: string | null }) {
+  const [type, setType] = useState<DayType>(DAY_TYPES.find((t) => t === initial) ?? "rest");
+  return (
+    <Card className="grid gap-4">
+      <Choice<DayType> label="Tagesart" value={type} onChange={setType} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] }))} />
+      <GoalForm key={JSON.stringify([type, goals[type], weight])} type={type} goal={goals[type]} weight={weight} />
+    </Card>
+  );
+}
+
+function GoalForm({ type, goal, weight }: { type: DayType; goal: GoalConfig; weight?: number }) {
   const [g, setG] = useState<Draft>(goal);
   const [kg, setKg] = useState(weight);
   const set = (x: Partial<Draft>) => setG((old) => ({ ...old, ...x }));
-  const byKg = g.mode === "kg";
+  const byKg = g.mode === "kg", byGrams = g.mode === "grams";
   const total = ROWS.reduce((a, [k]) => a + (g.pct[k] ?? 0), 0);
 
   const problem = !g.kcal || g.kcal > 20_000 ? "Kalorien fehlen"
+    : byGrams && (g.grams.protein === undefined || g.grams.fat === undefined) ? "Eiweiß oder Fett fehlt"
+    : byGrams && g.grams.protein! * KCAL_PER_G.protein + g.grams.fat! * KCAL_PER_G.fat > g.kcal ? "Eiweiß und Fett ergeben mehr Kalorien als das Tagesziel"
     : byKg && (!kg || kg > 500) ? "Gewicht fehlt"
     : byKg && g.proteinPerKg === undefined ? "Eiweiß pro kg fehlt"
     : byKg && (g.carbShare === undefined || g.carbShare > 100) ? "Verteilung muss zwischen 0 und 100 % liegen"
     : byKg && g.proteinPerKg! * kg! * KCAL_PER_G.protein > g.kcal ? "Das Eiweiß allein ergibt mehr Kalorien als das Tagesziel"
-    : !byKg && Math.abs(total - 100) > 0.01 ? `Summe ${fmt(total, 1)} %, nötig sind 100 %`
+    : g.mode === "percent" && Math.abs(total - 100) > 0.01 ? `Summe ${fmt(total, 1)} %, nötig sind 100 %`
     : undefined;
   const result = problem ? undefined : targetsFrom(g as GoalConfig, kg);
+
+  // Beim Wechsel der Art die aktuellen Mengen mitnehmen, damit das Ziel nicht springt.
+  const setMode = (mode: GoalConfig["mode"]) => {
+    if (!result) return set({ mode });
+    const rest = result.carbs * KCAL_PER_G.carbs + result.fat * KCAL_PER_G.fat;
+    set({
+      mode,
+      ...(mode === "grams" && { grams: { protein: result.protein, fat: result.fat } }),
+      ...(mode === "percent" && { pct: goalFromTargets(result).pct }),
+      ...(mode === "kg" && rest > 0 && { carbShare: Math.round((result.carbs * KCAL_PER_G.carbs * 100) / rest) }),
+      ...(mode === "kg" && kg && { proteinPerKg: Math.round((result.protein / kg) * 100) / 100 }),
+    });
+  };
 
   const save = async () => {
     // Eine leere Angabe der gerade nicht gewählten Art fällt auf den alten Wert zurück.
     const pctOk = Math.abs(total - 100) <= 0.01;
-    await saveGoal({
+    await saveGoal(type, {
       mode: g.mode, kcal: g.kcal!,
+      grams: { protein: g.grams.protein ?? goal.grams.protein, fat: g.grams.fat ?? goal.grams.fat },
       proteinPerKg: g.proteinPerKg ?? goal.proteinPerKg,
       carbShare: g.carbShare !== undefined && g.carbShare <= 100 ? g.carbShare : goal.carbShare,
       pct: pctOk ? { protein: g.pct.protein ?? 0, carbs: g.pct.carbs ?? 0, fat: g.pct.fat ?? 0 } : goal.pct,
     }, byKg ? kg : undefined);
-    toast("Ziel gespeichert");
+    toast(`${DAY_LABEL[type]} gespeichert`);
   };
 
   return (
-    <Card className="grid gap-4">
+    <div className="grid gap-4">
+      <p className="font-medium">{DAY_LABEL[type]}</p>
       <NumField label="Kalorien pro Tag" suffix="kcal" value={g.kcal} onValue={(kcal) => set({ kcal })} />
-      <Choice<GoalConfig["mode"]> label="Verteilung" value={g.mode} onChange={(mode) => set({ mode })}
-        options={[{ value: "kg", label: "Eiweiß pro kg" }, { value: "percent", label: "Nur Prozent" }]} />
-      {byKg ? (
+      <Choice<GoalConfig["mode"]> label="Verteilung" value={g.mode} onChange={setMode}
+        options={[{ value: "grams", label: "Gramm" }, { value: "kg", label: "Eiweiß pro kg" }, { value: "percent", label: "Nur Prozent" }]} />
+      {byGrams ? (
+        <div>
+          <div className="grid grid-cols-2 gap-3">
+            <NumField label="Eiweiß" suffix="g" value={g.grams.protein} onValue={(protein) => setG((old) => ({ ...old, grams: { ...old.grams, protein } }))} />
+            <NumField label="Fett" suffix="g" value={g.grams.fat} onValue={(fat) => setG((old) => ({ ...old, grams: { ...old.grams, fat } }))} />
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">Kohlenhydrate füllen die restlichen Kalorien auf</p>
+        </div>
+      ) : byKg ? (
         <>
           <div className="grid grid-cols-2 gap-3">
             <NumField label="Gewicht" suffix="kg" value={kg} onValue={setKg} />
@@ -80,6 +115,6 @@ export function GoalCard({ goal, weight }: { goal: GoalConfig; weight?: number }
         ) : <Hint>{problem}</Hint>}
       </div>
       <Button className="h-12 text-base" disabled={!result} onClick={save}>Speichern</Button>
-    </Card>
+    </div>
   );
 }

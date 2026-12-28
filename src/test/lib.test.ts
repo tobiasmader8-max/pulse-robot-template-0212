@@ -5,7 +5,7 @@ import { normalizeBarcode } from "@/lib/barcode";
 import { addDays, diffDays, isISODate, todayISO } from "@/lib/dates";
 import { addEntries, db, foodItem, saveFood, type Food } from "@/lib/db";
 import { refreshTargets, saveGoal } from "@/lib/goal";
-import { activityKcal, DEFAULT_GOAL, fmtNutrient, goalFromTargets, nutrientsOf, parseNum, perPortion, streak, sum, targetFor, targetsFrom, weightTrend, type GoalConfig } from "@/lib/nutrition";
+import { activityKcal, DEFAULT_GOAL, fmtNutrient, goalFromTargets, sameGoals, nutrientsOf, parseNum, perPortion, PRESETS, streak, sum, targetFor, targetRow, targetsFrom, weightTrend, type GoalConfig } from "@/lib/nutrition";
 import { lookupBarcode, rankFoods } from "@/lib/sources";
 import { offSearch, parseOff } from "@/lib/sources/off";
 import { parseUsda } from "@/lib/sources/usda";
@@ -13,7 +13,7 @@ import { parseUsda } from "@/lib/sources/usda";
 const own: Food = { id: "own:1", source: "own", name: "Brot", barcode: "4006381333931", basis: "g", per100: { kcal: 250, protein: 8 }, servings: [], updatedAt: 1 };
 
 describe("Ziele", () => {
-  const goal: GoalConfig = { kcal: 2500, mode: "kg", proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
+  const goal: GoalConfig = { kcal: 2500, mode: "kg", grams: { protein: 120, fat: 85 }, proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
   it("rechnet Eiweiß pro kg und teilt den Rest auf", () => {
     // 160 g = 640 kcal, bleiben 1860: 1116 kcal Kohlenhydrate, 744 kcal Fett
     expect(targetsFrom(goal, 80)).toEqual({ kcal: 2500, protein: 160, carbs: 279, fat: 83 });
@@ -25,6 +25,17 @@ describe("Ziele", () => {
     expect(targetsFrom(goal)).toBeUndefined();
     expect(targetsFrom({ ...goal, kcal: 600 }, 80)).toBeUndefined();
     expect(targetsFrom({ ...goal, kcal: 640 }, 80)).toEqual({ kcal: 640, protein: 160, carbs: 0, fat: 0 });
+  });
+  it("hält Eiweiß und Fett in Gramm fest und füllt mit Kohlenhydraten auf", () => {
+    expect(Object.values(PRESETS).map((g) => targetsFrom(g))).toEqual([[2445, 300], [2565, 330], [2705, 365], [2985, 435]].map(([kcal, carbs]) => ({ kcal, carbs, protein: 120, fat: 85 })));
+    expect(targetsFrom({ ...PRESETS.rest, kcal: 2645 })?.carbs).toBe(350);
+    expect(targetsFrom({ ...PRESETS.rest, kcal: 1200 })).toBeUndefined();
+  });
+  it("wählt das Ziel nach Tagesart, alte Tage haben nur eines", () => {
+    const rows = [{ from: "2026-01-01", kcal: 1700, protein: 1, carbs: 1, fat: 1 }, targetRow("2026-02-01", PRESETS)!];
+    expect(targetFor(rows, "2026-01-15", "double")).toMatchObject({ kcal: 1700, typed: false });
+    expect(targetFor(rows, "2026-02-01", "double")).toMatchObject({ kcal: 2985, typed: true });
+    expect(targetFor(rows, "2026-02-01")?.kcal).toBe(2445);
   });
   it("übernimmt alte Ziele mit genau 100 Prozent", () => {
     for (const t of [{ kcal: 1700, protein: 128, carbs: 170, fat: 57 }, { kcal: 1999, protein: 77, carbs: 211, fat: 93 }]) {
@@ -136,7 +147,7 @@ describe("Datenquellen lesen", () => {
 describe("Speicher", () => {
   beforeEach(async () => {
     await wipe();
-    await db.settings.put({ id: "me", goal: DEFAULT_GOAL, addActivity: true, createdAt: 1, usdaKey: "geheim" });
+    await db.settings.put({ id: "me", goals: sameGoals(DEFAULT_GOAL), addActivity: true, createdAt: 1, usdaKey: "geheim" });
     await db.targets.put({ from: "2026-01-01", kcal: 2000, protein: 1, carbs: 1, fat: 1 });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -185,16 +196,26 @@ describe("Speicher", () => {
     expect(await db.foods.count()).toBe(1);
   });
   it("passt das Eiweiß an ein neues Gewicht an, aber nur im kg-Modus", async () => {
-    await saveGoal({ ...DEFAULT_GOAL, mode: "kg" }, 80);
+    await saveGoal("rest", { ...DEFAULT_GOAL, mode: "kg" }, 80);
     expect((await db.targets.orderBy("from").last())?.protein).toBe(160);
     await db.measurements.put({ date: todayISO(), weight: 85 });
     await refreshTargets();
     expect((await db.targets.orderBy("from").last())?.protein).toBe(170);
     expect((await db.targets.get("2026-01-01"))?.kcal).toBe(2000);
-    await saveGoal(DEFAULT_GOAL);
+    await saveGoal("rest", DEFAULT_GOAL);
     await db.measurements.put({ date: todayISO(), weight: 90 });
     await refreshTargets();
     expect((await db.targets.orderBy("from").last())?.protein).toBe(150);
+  });
+  it("ändert nur die gespeicherte Tagesart", async () => {
+    await saveGoal("double", { ...PRESETS.double, kcal: 3200 });
+    const row = (await db.targets.orderBy("from").last())!;
+    expect(row.types?.double.kcal).toBe(3200);
+    expect(row.types?.rest.kcal).toBe(2000);
+    await db.days.put({ date: todayISO(), type: "double" });
+    const back = parseBackup(await exportJson())!;
+    expect(back.days).toEqual([{ date: todayISO(), type: "double" }]);
+    expect(back.settings[0].goals.double.kcal).toBe(3200);
   });
   it("lehnt kaputte Backups ab", () => {
     expect(parseBackup("{")).toBeUndefined();
