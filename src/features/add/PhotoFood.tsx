@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ImageUp, Trash2 } from "lucide-react";
+import { Camera, ImageUp } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Card, Field, Hint, NoticeEmpty, NumField } from "@/components/kit";
+import { Field, Hint, NoticeEmpty } from "@/components/kit";
+import { ItemRows, toRows, type Row } from "@/components/ItemRows";
 import { Button } from "@/components/ui/button";
 import { AI, AiError, aiErrorText, aiOrder, estimateAny, toJpeg, type AiFailure, type AiId } from "@/lib/ai";
-import { newId, useSettings, type Item } from "@/lib/db";
-import { fmt, nutrientsOf, sum } from "@/lib/nutrition";
-
-type Row = Omit<Item, "amount"> & { id: string; amount: number | undefined };
+import { useSettings, type Item } from "@/lib/db";
 
 export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown> }) {
   const settings = useSettings();
@@ -20,7 +18,6 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
   const [busy, setBusy] = useState<AiId>();
   const [failed, setFailed] = useState<AiFailure[]>([]);
   const [by, setBy] = useState<AiId>();
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>();
   useEffect(() => () => run.current?.abort(), []);
 
@@ -41,11 +38,11 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
     setFailed([]);
     setBy(undefined);
     try {
-      const res = await estimateAny(ai, image.slice(image.indexOf(",") + 1), note, ctrl.signal, setBusy);
+      const res = await estimateAny(ai, { jpeg: image.slice(image.indexOf(",") + 1), note }, ctrl.signal, setBusy);
       if (ctrl.signal.aborted) return;
       setFailed(res.failed);
       setBy(res.id);
-      if (res.items) setRows(res.items.map((i) => ({ ...i, id: newId() })));
+      if (res.items) setRows(toRows(res.items));
     } catch (e) {
       if (!ctrl.signal.aborted) setError(e);
     } finally {
@@ -66,9 +63,6 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
       setError(e);
     }
   };
-  const valid = (rows ?? []).filter((r): r is Row & { amount: number } => !!r.amount);
-  const total = sum(valid.map(nutrientsOf)).total;
-  const change = (id: string, x: Partial<Row>) => setRows((old) => old?.map((r) => (r.id === id ? { ...r, ...x } : r)));
 
   return (
     <div className="grid gap-3">
@@ -97,38 +91,7 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
         {!busy && rows?.length === 0 && <NoticeEmpty title="Kein Essen erkannt" />}
       </div>
 
-      {!busy && !!rows?.length && (
-        <>
-          <ul className="grid gap-3">
-            {rows.map((r) => {
-              const n = r.amount ? nutrientsOf({ ...r, amount: r.amount }) : undefined;
-              return (
-                <li key={r.id}>
-                  <Card>
-                    <div className="flex items-end gap-2">
-                      <div className="min-w-0 flex-1"><Field label="Name" value={r.name} onChange={(e) => change(r.id, { name: e.target.value })} /></div>
-                      <div className="w-28"><NumField label="Menge" suffix="g" className="pr-8" value={r.amount} onValue={(amount) => change(r.id, { amount })} /></div>
-                      <button type="button" aria-label={`${r.name} entfernen`} className="-mr-2 grid size-12 shrink-0 place-items-center text-muted-foreground" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 className="size-5" strokeWidth={1.5} /></button>
-                    </div>
-                    <p className="mt-2 text-sm tabular-nums text-muted-foreground">
-                      {n?.kcal === undefined ? "keine Kalorienangabe" : `${fmt(n.kcal)} kcal`}, KH {fmt(n?.carbs ?? 0)} g, Eiweiß {fmt(n?.protein ?? 0)} g, Fett {fmt(n?.fat ?? 0)} g
-                    </p>
-                  </Card>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="text-2xl font-semibold tabular-nums">{fmt(total.kcal ?? 0)} <span className="text-base font-normal text-muted-foreground">kcal geschätzt</span></p>
-          <Button className="h-12 text-base" disabled={saving || valid.length !== rows.length} onClick={async () => {
-            setSaving(true);
-            try {
-              await onAdd(valid.map(({ id: _, ...r }) => ({ ...r, name: r.name.trim() || "Foto-Eintrag" })));
-            } finally {
-              setSaving(false);
-            }
-          }}>Eintragen</Button>
-        </>
-      )}
+      {!busy && !!rows?.length && <ItemRows rows={rows} setRows={(c) => setRows((old) => c(old ?? []))} note="geschätzt" onAdd={onAdd} />}
     </div>
   );
 }

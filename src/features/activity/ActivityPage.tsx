@@ -6,6 +6,7 @@ import { Card, Choice, Field, Hint, NumField, Page } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { useSlot } from "@/features/add/AddPage";
 import { db, latestWeight, newId } from "@/lib/db";
+import { FitUpload } from "./FitUpload";
 import { activityKcal, fmt } from "@/lib/nutrition";
 
 /** Gerundete MET-Werte nach dem Compendium of Physical Activities. */
@@ -17,7 +18,7 @@ const SPORTS: [string, number][] = [
 ];
 
 export function ActivityPage() {
-  const { date, home } = useSlot();
+  const { date, home, today } = useSlot();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"met" | "manual">("met");
   const [sport, setSport] = useState(0);
@@ -36,6 +37,7 @@ export function ActivityPage() {
   };
   return (
     <Page title="Sport eintragen" back={home}>
+      <FitUpload weight={weight} today={today} />
       <Card className="grid gap-4">
         <p className="text-5xl font-semibold leading-none">{value ? fmt(value) : "–"}<span className="ml-2 text-base font-normal text-muted-foreground">kcal</span></p>
         <Choice<"met" | "manual"> label="Kalorien" value={mode} onChange={(m) => { setMode(m); setMinutes(m === "met" ? 30 : undefined); }} options={[{ value: "met", label: "Schätzen" }, { value: "manual", label: "Selbst eingeben" }]} />

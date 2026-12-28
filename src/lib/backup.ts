@@ -33,12 +33,12 @@ const schema = z.object({
       id: z.string(), kind: z.enum(["recipe", "meal"]), name: z.string(), portions: z.number().positive(),
       items: z.array(z.object(item)), updatedAt: pos,
     })),
-    activities: z.array(z.object({ id: z.string(), date, name: z.string(), minutes: pos.optional(), kcal: pos, createdAt: pos })),
+    activities: z.array(z.object({ id: z.string(), date, name: z.string(), minutes: pos.optional(), kcal: pos, createdAt: pos, fit: z.boolean().optional() })),
     measurements: z.array(z.object({
       date, weight: pos.optional(), ...Object.fromEntries(BODY_KEYS.map((k) => [k, pos.optional()])),
     })),
     targets: z.array(target.extend({ from: date, types: perType(target).optional() })).min(1),
-    days: z.array(z.object({ date, type: z.enum(DAY_TYPES) })),
+    days: z.array(z.object({ date, type: z.enum([...DAY_TYPES, "fit"]) })),
     settings: z.array(z.object({
       id: z.literal("me"),
       goals: perType(goal),
