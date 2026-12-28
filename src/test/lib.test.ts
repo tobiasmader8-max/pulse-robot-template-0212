@@ -2,33 +2,37 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, importBackup, parseBackup, toCsv, wipe } from "@/lib/backup";
 import { normalizeBarcode } from "@/lib/barcode";
-import { addDays, diffDays, isISODate } from "@/lib/dates";
+import { addDays, diffDays, isISODate, todayISO } from "@/lib/dates";
 import { addEntries, db, foodItem, saveFood, type Food } from "@/lib/db";
-import { activityKcal, calcTargets, forecast, fmtNutrient, nutrientsOf, parseNum, perPortion, streak, sum, targetFor, weightTrend, type Profile } from "@/lib/nutrition";
+import { refreshTargets, saveGoal } from "@/lib/goal";
+import { activityKcal, DEFAULT_GOAL, fmtNutrient, goalFromTargets, nutrientsOf, parseNum, perPortion, streak, sum, targetFor, targetsFrom, weightTrend, type GoalConfig } from "@/lib/nutrition";
 import { lookupBarcode, rankFoods } from "@/lib/sources";
 import { offSearch, parseOff } from "@/lib/sources/off";
 import { parseUsda } from "@/lib/sources/usda";
 
-const profile: Profile = { sex: "m", birthYear: 1990, height: 180, activity: 1.4, goal: "lose", pace: 0.5 };
 const own: Food = { id: "own:1", source: "own", name: "Brot", barcode: "4006381333931", basis: "g", per100: { kcal: 250, protein: 8 }, servings: [], updatedAt: 1 };
 
 describe("Ziele", () => {
-  it("rechnet Mifflin-St Jeor mit Defizit", () => {
-    const r = calcTargets(profile, 80, 2020); // BMR 1780
-    expect(r.need).toBe(2492);
-    expect(r.targets.kcal).toBe(1940);
-    const { protein, carbs, fat } = r.targets;
-    expect(Math.abs(protein * 4 + carbs * 4 + fat * 9 - 1940)).toBeLessThan(10);
+  const goal: GoalConfig = { kcal: 2500, mode: "kg", proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
+  it("rechnet Eiweiß pro kg und teilt den Rest auf", () => {
+    // 160 g = 640 kcal, bleiben 1860: 1116 kcal Kohlenhydrate, 744 kcal Fett
+    expect(targetsFrom(goal, 80)).toEqual({ kcal: 2500, protein: 160, carbs: 279, fat: 83 });
   });
-  it("unterschreitet die Untergrenze nicht und meldet das", () => {
-    const r = calcTargets({ ...profile, sex: "f", height: 155, activity: 1.2, pace: 0.75 }, 50, 2026);
-    expect(r.targets.kcal).toBe(1200);
-    expect(r.raised).toBe(true);
+  it("rechnet alle drei nach Prozent, auch ohne Gewicht", () => {
+    expect(targetsFrom({ ...goal, mode: "percent" })).toEqual({ kcal: 2500, protein: 188, carbs: 250, fat: 83 });
   });
-  it("rechnet Minderjährigen kein Defizit aus", () => {
-    const r = calcTargets({ ...profile, birthYear: 2010 }, 60, 2026);
-    expect(r.adult).toBe(false);
-    expect(Math.abs(r.targets.kcal - r.need)).toBeLessThanOrEqual(5);
+  it("liefert nichts ohne Gewicht oder bei zu viel Eiweiß", () => {
+    expect(targetsFrom(goal)).toBeUndefined();
+    expect(targetsFrom({ ...goal, kcal: 600 }, 80)).toBeUndefined();
+    expect(targetsFrom({ ...goal, kcal: 640 }, 80)).toEqual({ kcal: 640, protein: 160, carbs: 0, fat: 0 });
+  });
+  it("übernimmt alte Ziele mit genau 100 Prozent", () => {
+    for (const t of [{ kcal: 1700, protein: 128, carbs: 170, fat: 57 }, { kcal: 1999, protein: 77, carbs: 211, fat: 93 }]) {
+      const { kcal, pct } = goalFromTargets(t);
+      expect(kcal).toBe(t.kcal);
+      expect(pct.protein + pct.carbs + pct.fat).toBe(100);
+    }
+    expect(goalFromTargets({ kcal: 1800, protein: 0, carbs: 0, fat: 0 })).toEqual({ ...DEFAULT_GOAL, kcal: 1800 });
   });
   it("nimmt das Ziel, das am jeweiligen Tag galt", () => {
     const t = { protein: 1, carbs: 1, fat: 1 };
@@ -78,17 +82,6 @@ describe("Tage", () => {
 });
 
 describe("Gewicht", () => {
-  const points = [0, 7, 14].map((d) => ({ date: addDays("2026-01-01", d), weight: 80 - d / 14 }));
-  it("schätzt das Zieldatum", () => {
-    const f = forecast(points, 78, "2026-01-15");
-    expect(f?.perWeek).toBeCloseTo(-0.5);
-    expect(diffDays(f!.date!, "2026-01-15")).toBeGreaterThanOrEqual(14);
-    expect(diffDays(f!.date!, "2026-01-15")).toBeLessThanOrEqual(15);
-  });
-  it("schweigt bei falscher Richtung oder zu wenig Daten", () => {
-    expect(forecast(points, 85, "2026-01-15")?.date).toBeUndefined();
-    expect(forecast(points.slice(0, 2), 78, "2026-01-15")).toBeUndefined();
-  });
   it("glättet Ausreißer", () => {
     const t = weightTrend([{ date: "2026-01-01", weight: 80 }, { date: "2026-01-02", weight: 82 }]);
     expect(t[1].trend).toBeCloseTo(80.24);
@@ -108,23 +101,18 @@ describe("Barcode", () => {
 });
 
 describe("Datenquellen lesen", () => {
-  it("Open Food Facts: Einheiten, kJ-Ersatz, Bewertung", () => {
+  it("Open Food Facts: Einheiten, kJ-Ersatz, Packung", () => {
     const f = parseOff({
       code: "123", product_name: "Drink", nutriments: { energy_100g: 418.4, "vitamin-c_100g": 0.03, sodium_100g: 0.4, fat_100g: "" },
-      product_quantity: "500", product_quantity_unit: "ml", nutriscore_grade: "not-applicable", nova_group: 4,
-      allergens_tags: ["en:milk"], additives_tags: ["en:e330", "en:e322i"],
+      product_quantity: "500", product_quantity_unit: "ml",
     })!;
     expect(f.per100.kcal).toBeCloseTo(100);
     expect(f.per100.vitC).toBeCloseTo(30);
     expect(f.per100.salt).toBeCloseTo(1);
     expect(f.per100.fat).toBeUndefined();
-    expect(f).toMatchObject({ basis: "ml", nova: 4, allergens: ["Milch"], additives: ["E 330", "E 322i"] });
-    expect(f.nutriScore).toBeUndefined();
+    expect(f).toMatchObject({ basis: "ml", servings: [{ label: "Packung", amount: 500 }] });
   });
-  it("Open Food Facts: keine Allergenangabe ist nicht 'keine Allergene'", () => {
-    expect(parseOff({ code: "1", product_name: "x", allergens_tags: [] })?.allergens).toBeUndefined();
-    expect(parseOff({ code: "1" })).toBeUndefined();
-  });
+  it("Open Food Facts: ohne Namen kein Treffer", () => expect(parseOff({ code: "1" })).toBeUndefined());
   it("Open Food Facts: Suche säubert Marken und zeigt hiesige Produkte zuerst", async () => {
     const hit = (code: string, brands: string[]) => ({ code, brands, product_name: code, nutriments: { "energy-kcal_100g": 1 } });
     vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ hits: [hit("5400119538442", ["xx:delhaize"]), hit("4316268627979", ["xx:k-classic"]), { code: "4", product_name: "ohne kcal" }] })));
@@ -143,16 +131,12 @@ describe("Datenquellen lesen", () => {
     expect(rankFoods(list, "apfeln")).toHaveLength(1);
     expect(rankFoods([{ name: "Haferflockenplätzchen" }, { name: "Hafer Flocken" }], "haferflocken")[0].name).toBe("Hafer Flocken");
   });
-  it("Open Food Facts: zerlegt verklebte Tags mit Steuerzeichen", () => {
-    const f = parseOff({ code: "1", product_name: "x", traces_tags: ["en:\u001fen:milk\u001f \u001fen:nuts\u001f", "en:milk"] });
-    expect(f?.traces).toEqual(["Milch", "Schalenfrüchte"]);
-  });
 });
 
 describe("Speicher", () => {
   beforeEach(async () => {
     await wipe();
-    await db.settings.put({ id: "me", profile, manualTargets: false, addActivity: true, createdAt: 1, usdaKey: "geheim" });
+    await db.settings.put({ id: "me", goal: DEFAULT_GOAL, addActivity: true, createdAt: 1, usdaKey: "geheim" });
     await db.targets.put({ from: "2026-01-01", kcal: 2000, protein: 1, carbs: 1, fat: 1 });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -199,6 +183,18 @@ describe("Speicher", () => {
     await importBackup(parseBackup(text)!);
     expect(await db.entries.toArray()).toEqual(before);
     expect(await db.foods.count()).toBe(1);
+  });
+  it("passt das Eiweiß an ein neues Gewicht an, aber nur im kg-Modus", async () => {
+    await saveGoal({ ...DEFAULT_GOAL, mode: "kg" }, 80);
+    expect((await db.targets.orderBy("from").last())?.protein).toBe(160);
+    await db.measurements.put({ date: todayISO(), weight: 85 });
+    await refreshTargets();
+    expect((await db.targets.orderBy("from").last())?.protein).toBe(170);
+    expect((await db.targets.get("2026-01-01"))?.kcal).toBe(2000);
+    await saveGoal(DEFAULT_GOAL);
+    await db.measurements.put({ date: todayISO(), weight: 90 });
+    await refreshTargets();
+    expect((await db.targets.orderBy("from").last())?.protein).toBe(150);
   });
   it("lehnt kaputte Backups ab", () => {
     expect(parseBackup("{")).toBeUndefined();

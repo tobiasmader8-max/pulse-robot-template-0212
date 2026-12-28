@@ -6,9 +6,9 @@ import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { addDays, diffDays, formatDate, isISODate, useToday } from "@/lib/dates";
-import { BODY_KEYS, db, useSettings, type BodyKey, type Measurement } from "@/lib/db";
-import { fmt, forecast, weightTrend, type WeightPoint } from "@/lib/nutrition";
-import { refreshTargets } from "@/lib/profile";
+import { BODY_KEYS, db, type BodyKey, type Measurement } from "@/lib/db";
+import { fmt, weightTrend, type WeightPoint } from "@/lib/nutrition";
+import { refreshTargets } from "@/lib/goal";
 
 const LABEL: Record<BodyKey, string> = { waist: "Taille", hip: "Hüfte", chest: "Brust", arm: "Oberarm", thigh: "Oberschenkel" };
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs(n), 1)}`;
@@ -21,9 +21,9 @@ function EntryForm({ all, today, onSaved }: { all: Measurement[]; today: string;
   const existing = all.find((m) => m.date === date);
   const save = async () => {
     const values = Object.entries(form).filter(([, v]) => v !== undefined) as [string, number][];
-    if (!values.length) return setError("Bitte mindestens einen Wert eingeben");
-    if (form.weight !== undefined && (form.weight < 30 || form.weight > 350)) return setError("Bitte ein Gewicht zwischen 30 und 350 kg eingeben");
-    if (values.some(([k, v]) => k !== "weight" && (v < 10 || v > 250))) return setError("Bitte Maße zwischen 10 und 250 cm eingeben");
+    if (!values.length) return setError("Noch kein Wert eingetragen");
+    if (form.weight !== undefined && (form.weight < 1 || form.weight > 500)) return setError("Gewicht prüfen");
+    if (values.some(([k, v]) => k !== "weight" && (v < 10 || v > 250))) return setError("Maße prüfen, sie werden in cm eingetragen");
     await db.measurements.put({ ...existing, ...Object.fromEntries(values), date });
     if (form.weight !== undefined) await refreshTargets();
     toast("Messung gespeichert");
@@ -41,10 +41,10 @@ function EntryForm({ all, today, onSaved }: { all: Measurement[]; today: string;
   );
 }
 
-function WeightChart({ points, goal }: { points: ReturnType<typeof weightTrend>; goal?: number }) {
+function WeightChart({ points }: { points: ReturnType<typeof weightTrend> }) {
   const first = points[0].date, span = Math.max(1, diffDays(points[points.length - 1].date, first));
   const u = (p: WeightPoint) => (points.length === 1 ? 0.5 : diffDays(p.date, first) / span);
-  const values = [...points.flatMap((p) => [p.weight, p.trend]), ...(goal ? [goal] : [])];
+  const values = points.flatMap((p) => [p.weight, p.trend]);
   const ticks = niceTicks(Math.min(...values) - 0.5, Math.max(...values) + 0.5);
   return (
     <Chart label="Gewichtsverlauf" ticks={ticks} tickText={(n) => fmt(n, 1)} slots={points.map((p) => ({ x: u(p) }))}
@@ -53,7 +53,6 @@ function WeightChart({ points, goal }: { points: ReturnType<typeof weightTrend>;
       table={{ head: ["Datum", "Gewicht", "Trend"], rows: [...points].reverse().map((p) => [formatDate(p.date, "dd.MM.yyyy"), `${fmt(p.weight, 1)} kg`, `${fmt(p.trend, 1)} kg`]) }}>
       {(y, x, active) => (
         <>
-          {goal && <><line x1={x(0)} x2={x(1)} y1={y(goal)} y2={y(goal)} className="stroke-muted-foreground" strokeWidth={1.5} strokeDasharray="6 4" /><text x={x(1)} y={y(goal) - 5} textAnchor="end" className="fill-foreground text-[12px]">Ziel {fmt(goal, 1)} kg</text></>}
           {points.map((p, i) => <circle key={p.date} cx={x(u(p))} cy={y(p.weight)} r={i === active ? 5 : points.length > 40 ? 2 : 3} className="fill-muted-foreground" />)}
           <polyline points={points.map((p) => `${x(u(p))},${y(p.trend)}`).join(" ")} fill="none" className="stroke-needle" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           <circle cx={x(u(points[points.length - 1]))} cy={y(points[points.length - 1].trend)} r={5} className="fill-needle stroke-card" strokeWidth={2} />
@@ -65,18 +64,13 @@ function WeightChart({ points, goal }: { points: ReturnType<typeof weightTrend>;
 
 export default function BodyPage() {
   const today = useToday();
-  const settings = useSettings();
   const all = useLiveQuery(() => db.measurements.orderBy("date").toArray());
   const [range, setRange] = useState(90);
   const [saved, setSaved] = useState(0);
-  if (!all || !settings) return null;
-  const { goal, goalWeight } = settings.profile;
-  const aim = goal === "maintain" ? undefined : goalWeight;
+  if (!all) return null;
   const weights = weightTrend(all.filter((m): m is WeightPoint => m.weight !== undefined));
   const visible = range ? weights.filter((p) => p.date > addDays(today, -range)) : weights;
   const last = weights[weights.length - 1];
-  const f = aim ? forecast(weights, aim, today) : undefined;
-  const reached = aim && last && (goal === "lose" ? last.trend <= aim : last.trend >= aim);
   const sizes = BODY_KEYS.map((k) => ({ k, rows: all.filter((m) => m[k] !== undefined) })).filter((s) => s.rows.length);
   return (
     <Page title="Körper">
@@ -84,16 +78,10 @@ export default function BodyPage() {
         <Card>
           <p className="text-5xl font-semibold leading-none">{fmt(last.weight, 1)}<span className="ml-2 text-base font-normal text-muted-foreground">kg am {formatDate(last.date, "d. MMMM")}</span></p>
           {weights.length > 1 && <p className="mt-3 text-sm text-muted-foreground">{signed(last.weight - weights[0].weight)} kg seit {formatDate(weights[0].date)}</p>}
-          {aim && <p className="mt-1 text-sm">
-            {reached ? `Zielgewicht ${fmt(aim, 1)} kg erreicht`
-              : f?.date ? `Bei diesem Tempo (${signed(f.perWeek)} kg pro Woche) erreichst du ${fmt(aim, 1)} kg etwa am ${formatDate(f.date)}`
-              : f ? `Dein Trend läuft gerade nicht auf ${fmt(aim, 1)} kg zu`
-              : "Für ein Zieldatum braucht es drei Messungen in den letzten vier Wochen, verteilt über mindestens sieben Tage"}
-          </p>}
           <div className="mt-4"><Choice label="Zeitraum" value={range} onChange={setRange} options={[{ value: 30, label: "30 Tage" }, { value: 90, label: "90 Tage" }, { value: 0, label: "Alles" }]} /></div>
           <div className="mt-4">
             {visible.length ? <><p className="mb-1 flex gap-4 text-sm text-muted-foreground"><span className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 bg-needle" />Trend</span><span className="flex items-center gap-2"><span aria-hidden className="size-2 rounded-full bg-muted-foreground" />Messung</span></p>
-              <WeightChart key={range} points={visible} goal={aim} /></> : <NoticeEmpty title="Keine Messung in diesem Zeitraum" />}
+              <WeightChart key={range} points={visible} /></> : <NoticeEmpty title="Keine Messung in diesem Zeitraum" />}
           </div>
         </Card>
       )}

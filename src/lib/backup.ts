@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isISODate } from "./dates";
 import { db, BODY_KEYS, MEALS, MEAL_LABEL, type Entry } from "./db";
-import { MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf } from "./nutrition";
+import { goalFromTargets, MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf } from "./nutrition";
 
 const pos = z.number().finite().nonnegative();
 const date = z.string().refine(isISODate);
@@ -10,18 +10,15 @@ const item = {
   name: z.string(), brand: z.string().optional(), unit: z.enum(["g", "ml", "portion", "quick"]),
   foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(),
 };
-const strings = z.array(z.string()).optional();
 const schema = z.object({
   app: z.literal("tagwaage"),
-  version: z.literal(1),
+  version: z.literal(2),
   data: z.object({
     foods: z.array(z.object({
       id: z.string(), source: z.enum(["own", "off", "usda", "bls"]), name: z.string(), brand: z.string().optional(),
       barcode: z.string().optional(), basis: z.enum(["g", "ml"]), per100: nutrients,
       servings: z.array(z.object({ label: z.string(), amount: z.number().positive() })),
-      image: z.string().startsWith("https://").optional(), nutriScore: z.enum(["a", "b", "c", "d", "e"]).optional(),
-      nova: z.number().int().min(1).max(4).optional(), allergens: strings, traces: strings, additives: strings,
-      ingredients: z.string().optional(), updatedAt: pos, lastUsed: pos.optional(), lastAmount: pos.optional(),
+      image: z.string().startsWith("https://").optional(), updatedAt: pos, lastUsed: pos.optional(), lastAmount: pos.optional(),
       favorite: z.union([z.literal(0), z.literal(1)]).optional(),
     })),
     entries: z.array(z.object({ ...item, id: z.string(), date, meal: z.enum(MEALS), createdAt: pos })),
@@ -36,11 +33,11 @@ const schema = z.object({
     targets: z.array(z.object({ from: date, kcal: z.number().positive(), protein: pos, carbs: pos, fat: pos })).min(1),
     settings: z.array(z.object({
       id: z.literal("me"),
-      profile: z.object({
-        sex: z.enum(["f", "m", "x"]), birthYear: z.number().int(), height: z.number().positive(), activity: z.number().positive(),
-        goal: z.enum(["lose", "maintain", "gain"]), pace: pos, goalWeight: z.number().positive().optional(),
+      goal: z.object({
+        kcal: z.number().positive(), mode: z.enum(["kg", "percent"]), proteinPerKg: pos, carbShare: pos.max(100),
+        pct: z.object({ protein: pos, carbs: pos, fat: pos }),
       }),
-      manualTargets: z.boolean(), addActivity: z.boolean(), createdAt: pos, lastBackup: pos.optional(),
+      addActivity: z.boolean(), createdAt: pos, lastBackup: pos.optional(),
     })).length(1),
   }),
 });
@@ -56,7 +53,22 @@ export async function exportJson() {
   });
   // Der USDA-Schlüssel ist ein Zugangsdatum und gehört nicht in eine Datei, die man weitergibt.
   data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined }));
-  return JSON.stringify({ app: "tagwaage", version: 1, exportedAt: new Date().toISOString(), data });
+  return JSON.stringify({ app: "tagwaage", version: 2, exportedAt: new Date().toISOString(), data });
+}
+
+/** Backups der ersten Version enthielten ein Profil statt eines Ziels. */
+function upgrade(raw: unknown) {
+  const old = z.object({
+    app: z.literal("tagwaage"), version: z.literal(1),
+    data: z.object({
+      targets: z.array(z.object({ from: date, kcal: pos, protein: pos, carbs: pos, fat: pos })),
+      settings: z.array(z.object({}).passthrough()),
+    }).passthrough(),
+  }).safeParse(raw);
+  if (!old.success) return raw;
+  const { data, app } = old.data;
+  const last = [...data.targets].sort((a, b) => a.from.localeCompare(b.from)).pop();
+  return { app, version: 2, data: { ...data, settings: data.settings.map((s) => ({ ...s, goal: goalFromTargets(last) })) } };
 }
 
 export function parseBackup(text: string) {
@@ -66,7 +78,7 @@ export function parseBackup(text: string) {
   } catch {
     return undefined;
   }
-  const res = schema.safeParse(raw);
+  const res = schema.safeParse(upgrade(raw));
   return res.success ? res.data.data : undefined;
 }
 

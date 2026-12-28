@@ -54,7 +54,7 @@ export function ActivityPage() {
         <NumField label={met ? "Dauer" : "Dauer, optional"} suffix="Minuten" value={minutes} onValue={setMinutes} />
         <Button className="h-12 text-base" disabled={!ok} onClick={save}>Eintragen</Button>
       </Card>
-      <div className="mt-4"><Hint>{met ? `Grobe Schätzung für ${fmt(weight, 1)} kg. Der Verbrauch in Ruhe ist schon abgezogen, weil er in deinem Tagesbudget steckt.` : "Trage hier die aktiven Kalorien ein, zum Beispiel aus der Apple-Fitness-App."}</Hint></div>
+      <div className="mt-4"><Hint>{met ? `Geschätzt für ${fmt(weight, 1)} kg, ohne Ruheverbrauch` : "Zum Beispiel die aktiven Kalorien aus der Fitness-App"}</Hint></div>
     </Page>
   );
 }

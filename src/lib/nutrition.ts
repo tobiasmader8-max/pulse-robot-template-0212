@@ -63,45 +63,47 @@ export const nutrientsOf = (p: Portioned) => scale(p.base, p.amount / p.baseAmou
 export const perPortion = (items: Portioned[], portions: number) =>
   scale(sum(items.map(nutrientsOf)).total, 1 / Math.max(portions, 0.01));
 
-export type Sex = "f" | "m" | "x";
-export type Goal = "lose" | "maintain" | "gain";
-export type Profile = {
-  sex: Sex;
-  birthYear: number;
-  height: number;
-  /** Aktivitätsfaktor des Alltags, ohne Sport */
-  activity: number;
-  goal: Goal;
-  /** kg pro Woche */
-  pace: number;
-  goalWeight?: number;
-};
 export type Targets = { kcal: number; protein: number; carbs: number; fat: number };
+export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 
-export const bmi = (kg: number, cm: number) => kg / (cm / 100) ** 2;
-export const bmr = (p: Profile, kg: number, year: number) =>
-  10 * kg + 6.25 * p.height - 5 * (year - p.birthYear) + { m: 5, f: -161, x: -78 }[p.sex];
-export const minKcal = (sex: Sex) => (sex === "m" ? 1500 : 1200);
+export type GoalConfig = {
+  kcal: number;
+  /** kg: Eiweiß nach Körpergewicht, Rest nach carbShare. percent: alle drei nach pct. */
+  mode: "kg" | "percent";
+  proteinPerKg: number;
+  /** Anteil der Kohlenhydrate an den Kalorien, die nach dem Eiweiß übrig sind; der Rest ist Fett. In Prozent. */
+  carbShare: number;
+  /** Prozent der Gesamtkalorien, zusammen 100 */
+  pct: { protein: number; carbs: number; fat: number };
+};
+export const DEFAULT_GOAL: GoalConfig = { kcal: 2000, mode: "percent", proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
 
-export function macrosFor(kcal: number, kg: number, goal: Goal): Omit<Targets, "kcal"> {
-  const protein = Math.min((goal === "maintain" ? 1.2 : 1.6) * kg, (kcal * 0.3) / 4);
-  const fat = (kcal * 0.3) / 9;
+/** Tagesmengen in Gramm, oder undefined, wenn das Gewicht fehlt oder das Eiweiß allein das Ziel übersteigt. */
+export function targetsFrom(goal: GoalConfig, kg?: number): Targets | undefined {
+  const { kcal, pct } = goal;
+  let share = { protein: (kcal * pct.protein) / 100, carbs: (kcal * pct.carbs) / 100, fat: (kcal * pct.fat) / 100 };
+  if (goal.mode === "kg") {
+    if (!kg) return undefined;
+    const protein = goal.proteinPerKg * kg * KCAL_PER_G.protein;
+    const rest = kcal - protein;
+    if (rest < 0) return undefined;
+    share = { protein, carbs: (rest * goal.carbShare) / 100, fat: (rest * (100 - goal.carbShare)) / 100 };
+  }
   return {
-    protein: Math.round(protein),
-    fat: Math.round(fat),
-    carbs: Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)),
+    kcal,
+    protein: Math.round(share.protein / KCAL_PER_G.protein),
+    carbs: Math.round(share.carbs / KCAL_PER_G.carbs),
+    fat: Math.round(share.fat / KCAL_PER_G.fat),
   };
 }
 
-/** Mifflin-St Jeor × Alltagsaktivität, 1 kg Körpergewicht ≈ 7700 kcal. */
-export function calcTargets(p: Profile, kg: number, year = new Date().getFullYear()) {
-  const adult = year - p.birthYear > 18;
-  const goal = adult ? p.goal : "maintain";
-  const need = bmr(p, kg, year) * p.activity;
-  const shift = goal === "maintain" ? 0 : ((goal === "lose" ? -1 : 1) * p.pace * 7700) / 7;
-  const wanted = Math.round((need + shift) / 10) * 10;
-  const kcal = Math.max(wanted, minKcal(p.sex));
-  return { targets: { kcal, ...macrosFor(kcal, kg, goal) }, need: Math.round(need), raised: kcal > wanted, adult };
+/** Übernimmt ein Ziel aus Version 1, das nur aus Kalorien und Gramm bestand. */
+export function goalFromTargets(t?: Targets): GoalConfig {
+  const energy = t ? t.protein * 4 + t.carbs * 4 + t.fat * 9 : 0;
+  if (!t || energy <= 0) return { ...DEFAULT_GOAL, kcal: t?.kcal ?? DEFAULT_GOAL.kcal };
+  const protein = Math.round((t.protein * 400) / energy);
+  const fat = Math.min(100 - protein, Math.round((t.fat * 900) / energy));
+  return { ...DEFAULT_GOAL, kcal: t.kcal, pct: { protein, fat, carbs: 100 - protein - fat } };
 }
 
 export type TargetRow = Targets & { from: ISODate };
@@ -134,21 +136,6 @@ export function weightTrend(points: WeightPoint[]) {
     else trend += (p.weight - trend) * (1 - 0.88 ** Math.max(1, diffDays(p.date, points[i - 1].date)));
     return { ...p, trend };
   });
-}
-
-/** Zieldatum aus der Steigung der letzten 28 Tage, oder undefined, wenn sich nichts Verlässliches sagen lässt. */
-export function forecast(points: WeightPoint[], goalWeight: number, today: ISODate) {
-  const recent = points.filter((p) => diffDays(today, p.date) <= 28);
-  if (recent.length < 3 || diffDays(recent[recent.length - 1].date, recent[0].date) < 7) return undefined;
-  const xs = recent.map((p) => diffDays(p.date, today));
-  const mx = xs.reduce((a, b) => a + b, 0) / xs.length;
-  const my = recent.reduce((a, p) => a + p.weight, 0) / xs.length;
-  const slope =
-    xs.reduce((a, x, i) => a + (x - mx) * (recent[i].weight - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0);
-  const now = my - slope * mx;
-  const days = (goalWeight - now) / slope;
-  if (!Number.isFinite(days) || days <= 0 || days > 730) return { perWeek: slope * 7, date: undefined };
-  return { perWeek: slope * 7, date: addDays(today, Math.ceil(days)) };
 }
 
 const nf = (d: number) => new Intl.NumberFormat("de-DE", { maximumFractionDigits: d });

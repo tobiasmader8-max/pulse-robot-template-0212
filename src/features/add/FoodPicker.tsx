@@ -84,7 +84,7 @@ export function FoodPicker({ onPick, startScan = false, scanKey }: { onPick: (f:
 
   const pick = async (f: Food) => {
     onPick(await saveFood(f));
-    // Suchtreffer sind unvollständig; Bild, Allergene und Zusatzstoffe im Hintergrund nachladen.
+    // Suchtreffer sind unvollständig; Bild und Portionsgröße im Hintergrund nachladen.
     if (f.source === "off" && f.barcode) void refreshOff(f.barcode).catch(() => undefined);
   };
   const onCode = async (code: string) => {

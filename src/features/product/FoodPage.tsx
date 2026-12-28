@@ -11,7 +11,6 @@ import { removeEntry } from "@/features/diary/DiaryPage";
 import { addEntries, db, foodItem, SOURCE_LABEL, type Entry, type Food } from "@/lib/db";
 import { fmt, nutrientsOf } from "@/lib/nutrition";
 import { cn } from "@/lib/utils";
-import { Rating } from "./Rating";
 
 const MAX = 10_000;
 export const validAmount = (n: number | undefined): n is number => n !== undefined && n > 0 && n <= MAX;
@@ -70,14 +69,13 @@ function FoodView({ food }: { food: Food }) {
       </div>
       <Card className="mt-4 grid gap-4">
         <Head kcal={ok && food.per100.kcal !== undefined ? (food.per100.kcal * amount) / 100 : undefined} detail={ok ? `in ${fmt(amount, 1)} ${food.basis}` : ""} />
-        {food.per100.kcal === undefined && <Hint tone="warn">Die Kalorien fehlen in der Datenbank. Ergänze sie unten, sonst zählt der Eintrag nicht mit.</Hint>}
+        {food.per100.kcal === undefined && <Hint tone="warn">Keine Kalorien in der Datenbank. Unten nachtragen, sonst zählt der Eintrag nicht mit.</Hint>}
         <AmountInput basis={food.basis} servings={food.servings} value={amount} onValue={setAmount} />
         <MealChoice value={slot.meal} onChange={slot.setMeal} />
         <Button className="h-12 text-base" disabled={!ok || saving} onClick={add}>Eintragen</Button>
       </Card>
       <div className="mt-4 grid gap-4">
         <NutritionTable base={food.per100} baseLabel={`je 100 ${food.basis}`} factor={ok ? amount / 100 : undefined} amountLabel={ok ? `${fmt(amount, 1)} ${food.basis}` : undefined} />
-        <Rating food={food} />
       </div>
       <Link to={`/own/${encodeURIComponent(food.id)}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-needle">{food.source === "own" ? "Bearbeiten" : "Werte stimmen nicht? Korrigieren"}</Link>
     </Page>

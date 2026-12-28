@@ -13,7 +13,7 @@ const IDS: Partial<Record<NutrientKey, number[]>> = {
 };
 
 type Raw = {
-  fdcId: number; description?: string; brandName?: string; brandOwner?: string; gtinUpc?: string; ingredients?: string;
+  fdcId: number; description?: string; brandName?: string; brandOwner?: string; gtinUpc?: string;
   servingSize?: number; servingSizeUnit?: string; householdServingFullText?: string;
   foodNutrients?: { nutrientId?: number; value?: number }[];
 };
@@ -43,7 +43,6 @@ export function parseUsda(p: Raw): Food | undefined {
     basis: isMl ? "ml" : "g",
     per100,
     servings: size && known ? [{ label: "Portion", amount: size }] : [],
-    ingredients: p.ingredients || undefined,
     updatedAt: Date.now(),
   };
 }
