@@ -3,6 +3,7 @@ import * as Menu from "@radix-ui/react-context-menu";
 import { Copy, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { MENU, MENU_ITEM } from "@/components/kit";
+import { haptic } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
 
 const OPEN = 160, HOLD = 450, MENU_WIDTH = 256;
@@ -46,6 +47,7 @@ export function SwipeRow({ onCopy, onDelete, menu, children }: { onCopy: () => v
       hold = window.setTimeout(() => {
         held.current = true;
         from = undefined;
+        haptic();
         target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: Math.max(12, Math.min(t.clientX, window.innerWidth - MENU_WIDTH - 14)), clientY: t.clientY }));
       }, HOLD);
     };
