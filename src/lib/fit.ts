@@ -96,6 +96,17 @@ export async function readTrainings(file: Blob): Promise<Training[]> {
   return parts.flatMap(parseFit);
 }
 
+/** Datei aus Base64-Text, wie ihn ein iPhone-Kurzbefehl in die Zwischenablage legt. */
+export function fileFromText(text: string): File | undefined {
+  const b64 = text.replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+  if (b64.length < 20 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return undefined;
+  try {
+    return new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], "der Zwischenablage");
+  } catch {
+    return undefined;
+  }
+}
+
 /** So viel Prozent weniger zählen Freistil und Krafttraining, weil Uhren dort zu hoch schätzen. */
 export const REDUCTION = 60;
 /** Der Ruheverbrauch (1 kcal je kg und Stunde) steckt schon im Pausetag. */

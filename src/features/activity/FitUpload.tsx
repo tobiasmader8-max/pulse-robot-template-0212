@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { ClipboardPaste, FileUp } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -8,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { db, type Activity } from "@/lib/db";
 import { fmt } from "@/lib/nutrition";
-import { activeKcal, readTrainings, REDUCTION } from "@/lib/fit";
+import { activeKcal, fileFromText, readTrainings, REDUCTION } from "@/lib/fit";
 
 type Row = Omit<Activity, "kcal"> & { kcal: number | undefined; info: string };
 
@@ -18,8 +17,7 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
-  const field = useRef<HTMLDivElement>(null);
-  const [pasting, setPasting] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const read = async (files: File[]) => {
     const found: Row[] = [], bad: string[] = [];
@@ -34,26 +32,27 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
       }
     }
     setRows([...new Map(found.map((r) => [r.id, r])).values()].sort((a, b) => a.createdAt - b.createdAt));
-    if (found.length) setPasting(false);
+    if (found.length) setHelp(false);
     setError(bad.length ? `Kein Training gefunden in ${bad.join(", ")}` : "");
   };
   const latest = useRef(read);
   latest.current = read;
   useEffect(() => {
+    // Am Computer kommen kopierte Dateien mit Strg+V an, auf dem iPhone nicht.
     const onPaste = (e: ClipboardEvent) => {
-      const files = [...(e.clipboardData?.files ?? [])], here = !!field.current?.contains(e.target as Node);
-      if (files.length || here) e.preventDefault();
-      if (files.length) void latest.current(files);
-      else if (here) setError("In der Zwischenablage ist keine Datei");
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (!files.length) return;
+      e.preventDefault();
+      void latest.current(files);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
   }, []);
-  /** Kopierte Dateien gibt Safari nur über ein Einfügen-Ereignis heraus, nicht über navigator.clipboard. */
-  const paste = () => {
-    flushSync(() => { setPasting(true); setError(""); });
-    field.current?.focus();
-    document.execCommand("paste");
+  const paste = async () => {
+    setError("");
+    const file = fileFromText(await navigator.clipboard.readText().catch(() => ""));
+    if (file) await read([file]);
+    else setHelp(true);
   };
   const ready = rows.filter((r): r is Row & { kcal: number } => !!r.kcal && r.kcal <= 10_000);
   const save = async () => {
@@ -70,12 +69,17 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
   return (
     <Card className="mb-4 grid gap-3">
       <Button variant="secondary" className="h-12" onClick={() => input.current?.click()}><FileUp strokeWidth={1.5} />FIT-Datei hochladen</Button>
-      <Button variant="secondary" className="h-12" onClick={paste}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage</Button>
-      {pasting && (
-        <div>
-          <p id="fit-paste" className="mb-1 text-sm text-muted-foreground">Feld gedrückt halten und „Einsetzen“ wählen</p>
-          <div ref={field} contentEditable suppressContentEditableWarning inputMode="none" role="textbox" aria-labelledby="fit-paste" onInput={(e) => { e.currentTarget.textContent = ""; }}
-            className="h-12 select-text overflow-hidden rounded-lg border border-dashed border-input bg-card px-3 py-3 text-base" />
+      <Button variant="secondary" className="h-12" onClick={() => void paste()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage</Button>
+      {help && (
+        <div role="status" className="grid gap-2 text-sm">
+          <p className="font-medium">Keine FIT-Datei in der Zwischenablage</p>
+          <p className="text-muted-foreground">Das iPhone gibt kopierte Dateien nicht an Webseiten weiter, nur Text. Mit einem eigenen Kurzbefehl geht es trotzdem:</p>
+          <ol className="grid list-decimal gap-1 pl-5 text-muted-foreground">
+            <li>In der App „Kurzbefehle“ einen neuen anlegen und in den Details „Im Share-Sheet anzeigen“ einschalten</li>
+            <li>Die Aktion „Base64“ zum Codieren der Eingabe hinzufügen</li>
+            <li>Die Aktion „In die Zwischenablage kopieren“ hinzufügen</li>
+          </ol>
+          <p className="text-muted-foreground">Danach die FIT-Datei teilen, den Kurzbefehl wählen und hier wieder auf „Aus Zwischenablage“ tippen.</p>
         </div>
       )}
       <input ref={input} type="file" multiple hidden data-testid="fit-file" onChange={(e) => { void read([...(e.target.files ?? [])]); e.target.value = ""; }} />
