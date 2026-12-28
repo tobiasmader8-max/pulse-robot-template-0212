@@ -11,15 +11,15 @@ export function useBack(fallback = "/") {
   return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback, { replace: true }));
 }
 
-export function Page({ title, back, onBack, action, children, className }: {
-  title: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; children: ReactNode; className?: string;
+export function Page({ title, bar, back, onBack, action, children, className }: {
+  title?: ReactNode; /** Eigener Inhalt der Kopfzeile statt Titel und Aktion */ bar?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   const goBack = useBack(back);
   return (
     <main className={cn("mx-auto max-w-lg px-4 pb-32", className)}>
       {/* Deckend und fest, damit Inhalt beim Scrollen nicht unter der Statusleiste durchscheint. */}
       <header className="sticky top-0 z-30 -mx-4 bg-background px-4 pt-[env(safe-area-inset-top)]">
-        <div className="flex min-h-14 items-center gap-1 py-2">
+        {bar ?? <div className="flex min-h-14 items-center gap-1 py-2">
         {(back || onBack) && (
           <button type="button" onClick={onBack ?? goBack} aria-label="Zurück" className="-ml-3 grid size-11 shrink-0 place-items-center rounded-lg">
             <ChevronLeft className="size-6" strokeWidth={1.5} />
@@ -27,7 +27,7 @@ export function Page({ title, back, onBack, action, children, className }: {
         )}
         <h1 className="min-w-0 flex-1 break-words text-2xl font-semibold leading-tight">{title}</h1>
         {action}
-        </div>
+        </div>}
       </header>
       {children}
     </main>

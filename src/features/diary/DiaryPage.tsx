@@ -63,19 +63,23 @@ export function DiaryPage() {
   };
 
   return (
-    <Page title={relativeDay(date, today)} action={<>
-      {date !== today && <TextButton className="mx-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
-      <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link></>}>
-      <div className="flex items-center justify-between">
-        <button type="button" aria-label="Vorheriger Tag" onClick={() => setDate(addDays(date, -1))} className="-ml-3 grid size-11 place-items-center rounded-lg"><ChevronLeft className="size-5" strokeWidth={1.5} /></button>
-        <label className="relative flex min-h-11 items-center rounded-lg px-3 font-medium focus-within:ring-2 focus-within:ring-ring">
-          {formatDate(date)}
-          <input type="date" aria-label="Datum wählen" value={date} onChange={(e) => isISODate(e.target.value) && setDate(e.target.value)} className="absolute inset-0 w-full opacity-0" />
-        </label>
-        <button type="button" aria-label="Nächster Tag" onClick={() => setDate(addDays(date, 1))} className="-mr-3 grid size-11 place-items-center rounded-lg"><ChevronRight className="size-5" strokeWidth={1.5} /></button>
+    <Page bar={
+      <div className="grid min-h-14 grid-cols-[1fr_auto_1fr] items-center">
+        <div className="col-start-2 flex items-center">
+          <button type="button" aria-label="Vorheriger Tag" onClick={() => setDate(addDays(date, -1))} className="grid size-11 place-items-center rounded-lg"><ChevronLeft className="size-5" strokeWidth={1.5} /></button>
+          <label className="relative block min-w-32 rounded-lg px-1 text-center focus-within:ring-2 focus-within:ring-ring">
+            <h1 className="text-lg font-semibold leading-6">{relativeDay(date, today)}</h1>
+            <span className="block text-sm leading-5 text-muted-foreground">{formatDate(date)}</span>
+            <input type="date" aria-label="Datum wählen" value={date} onChange={(e) => isISODate(e.target.value) && setDate(e.target.value)} className="absolute inset-0 h-full w-full opacity-0" />
+          </label>
+          <button type="button" aria-label="Nächster Tag" onClick={() => setDate(addDays(date, 1))} className="grid size-11 place-items-center rounded-lg"><ChevronRight className="size-5" strokeWidth={1.5} /></button>
+        </div>
+        <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center justify-self-end rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link>
+      </div>}>
+      <div className="mt-1 flex items-center justify-end gap-2">
+        {target.typed && <div className="min-w-0 flex-1"><Select<DayType | "fit"> inline label="Tagesart" value={goal.type} onChange={(type) => void setDay(date, { type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "Aus FIT-Datei" }] : [])]} /></div>}
+        {date !== today && <TextButton className="mx-0 shrink-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
       </div>
-
-      {target.typed && <div className="mt-1"><Select<DayType | "fit"> inline label="Tagesart" value={goal.type} onChange={(type) => void setDay(date, { type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "Aus FIT-Datei" }] : [])]} /></div>}
       <Card className="mt-3">
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
@@ -105,12 +109,11 @@ export function DiaryPage() {
           {day.byMeal[m].length > 0 && (
             <ul className="border-t">
               {day.byMeal[m].map((e) => (
-                <li key={e.id} className="-mr-2 flex items-center border-b last:border-0">
-                  <Link to={`/entry/${e.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2">
+                <li key={e.id} className="border-b last:border-0">
+                  <Link to={`/entry/${e.id}`} className="flex min-h-14 items-center gap-3 rounded-lg py-2">
                     <span className="min-w-0 flex-1"><span className="block truncate">{e.name}</span><span className="block truncate text-sm text-muted-foreground">{amountText(e)}{e.brand && `, ${e.brand}`}</span></span>
                     <span className="tabular-nums">{e.base.kcal === undefined ? "–" : fmt(nutrientsOf(e).kcal!)}</span>
                   </Link>
-                  <button type="button" aria-label={`${e.name} löschen`} onClick={() => removeEntry(e)} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground"><Trash2 className="size-4" strokeWidth={1.5} /></button>
                 </li>
               ))}
             </ul>
@@ -130,10 +133,10 @@ export function DiaryPage() {
         {data.activities.length > 0 && (
           <ul className="border-t">
             {data.activities.map((a) => (
-              <li key={a.id} className="-mr-2 flex min-h-14 items-center gap-3 border-b last:border-0">
+              <li key={a.id} className="flex min-h-14 items-center gap-3 border-b last:border-0">
                 <span className="min-w-0 flex-1"><span className="block truncate">{a.name}</span>{a.minutes !== undefined && <span className="text-sm text-muted-foreground">{fmt(a.minutes)} Minuten</span>}</span>
                 <span className="tabular-nums">{fmt(a.kcal)}</span>
-                <button type="button" aria-label={`${a.name} löschen`} className="grid size-11 place-items-center rounded-lg text-muted-foreground"
+                <button type="button" aria-label={`${a.name} löschen`} className="-mr-2 grid size-11 place-items-center rounded-lg text-muted-foreground"
                   onClick={() => { void db.activities.delete(a.id); toast(`${a.name} gelöscht`, { action: { label: "Rückgängig", onClick: () => void db.activities.put(a) } }); }}>
                   <Trash2 className="size-4" strokeWidth={1.5} />
                 </button>

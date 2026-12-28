@@ -38,21 +38,21 @@ export function QuickMenu() {
   ];
   return (
     <>
-      <div aria-hidden onClick={() => setOpen(false)} className={cn("fixed inset-0 -z-10 bg-background/85 transition-[opacity,visibility] duration-150", !open && "invisible opacity-0")} />
-      <div className="relative">
-        <button ref={button} type="button" aria-expanded={open} aria-controls="quick-menu" onClick={() => setOpen(!open)} className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-lg text-xs text-muted-foreground">
-          <span className="grid h-7 w-12 place-items-center rounded-lg bg-primary text-primary-foreground"><Plus className={cn("size-5 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-45")} strokeWidth={1.5} aria-hidden /></span>
-          Hinzufügen
+      <div aria-hidden onClick={() => setOpen(false)} className={cn("pointer-events-auto fixed inset-0 -z-20 bg-background/75 backdrop-blur-sm transition-[opacity,visibility] duration-150", !open && "invisible opacity-0")} />
+      <div className="relative grid place-items-center">
+        <button ref={button} type="button" aria-expanded={open} aria-controls="quick-menu" onClick={() => setOpen(!open)} className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-150 active:scale-95">
+          <Plus className={cn("size-6 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-45")} strokeWidth={1.5} aria-hidden />
+          <span className="sr-only">Hinzufügen</span>
         </button>
         <ul id="quick-menu" aria-label="Schnell eintragen" className="pointer-events-none absolute left-1/2 top-0">
           {items.map(({ to, label, icon: Icon, at }) => (
-            <li key={label} className={cn("absolute -left-9 -top-3 transition-[transform,opacity,visibility] duration-200 ease-out motion-reduce:transition-none", open ? at : "invisible scale-50 opacity-0")}>
+            <li key={label} className={cn("absolute -left-9 -top-3 transition-[transform,visibility] duration-200 ease-out motion-reduce:transition-none", open ? at : "invisible scale-0")}>
               <Link to={to} onClick={(e) => {
                 setOpen(false);
                 // Das iPhone öffnet die Kamera nur direkt aus dem Antippen heraus. Ohne Schlüssel erklärt die Seite, was fehlt.
                 if (label === "KI-Foto" && canShoot) { e.preventDefault(); camera.current?.click(); }
               }} className="pointer-events-auto flex w-[72px] flex-col items-center gap-1 rounded-lg text-xs font-medium">
-                <span className="grid size-14 place-items-center rounded-full border bg-card"><Icon className="size-6" strokeWidth={1.5} aria-hidden /></span>
+                <span className="grid size-14 place-items-center glass rounded-full"><Icon className="size-6" strokeWidth={1.5} aria-hidden /></span>
                 {label}
               </Link>
             </li>
