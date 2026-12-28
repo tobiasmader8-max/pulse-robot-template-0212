@@ -81,11 +81,17 @@
   * {
     @apply border-border;
   }
-  /* Langes Drücken gehört den Gesten. Sperrt man nur die Zeile, markiert das iPhone den nächstgelegenen Text. */
+  /* Langes Drücken gehört den Gesten. Sperrt man nur die Zeile, markiert das iPhone den nächstgelegenen Text.
+     Auch html: Bei offenem Menü ist body für den Finger durchlässig, dann käme sonst die Textlupe. */
+  html,
   body {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+  a,
+  img {
+    -webkit-user-drag: none;
   }
   input,
   textarea {
