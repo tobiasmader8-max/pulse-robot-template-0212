@@ -1,0 +1,146 @@
+import { useMemo } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { ChevronLeft, ChevronRight, Dumbbell, Plus, Settings as Cog, Trash2 } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { Card, Meter, Page, Section, TextButton } from "@/components/kit";
+import { NutritionTable } from "@/components/NutritionTable";
+import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
+import { addEntries, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
+import { fmt, nutrientsOf, sum, targetFor } from "@/lib/nutrition";
+import { DayScale } from "./DayScale";
+
+export const amountText = (e: Item) =>
+  e.unit === "quick" ? "Schnelleintrag" : e.unit === "portion" ? `${fmt(e.amount, 2)} ${e.amount === 1 ? "Portion" : "Portionen"}` : `${fmt(e.amount, 1)} ${e.unit}`;
+const toItem = ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount }: Entry): Item => ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount });
+
+export function removeEntry(e: Entry) {
+  void db.entries.delete(e.id);
+  toast(`${e.name} gelöscht`, { action: { label: "Rückgängig", onClick: () => void db.entries.put(e) } });
+}
+
+export function DiaryPage() {
+  const today = useToday();
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const raw = params.get("date");
+  const date = isISODate(raw) ? raw : today;
+  const settings = useSettings();
+  const targets = useTargets();
+  const data = useLiveQuery(async () => ({
+    date,
+    entries: await db.entries.where("date").equals(date).sortBy("createdAt"),
+    before: await db.entries.where("date").equals(addDays(date, -1)).sortBy("createdAt"),
+    activities: await db.activities.where("date").equals(date).sortBy("createdAt"),
+  }), [date]);
+  const day = useMemo(() => {
+    const entries = data?.entries ?? [];
+    const byMeal = Object.fromEntries(MEALS.map((m) => [m, entries.filter((e) => e.meal === m)])) as Record<Meal, Entry[]>;
+    const kcal = Object.fromEntries(MEALS.map((m) => [m, sum(byMeal[m].map(nutrientsOf)).total.kcal ?? 0])) as Record<Meal, number>;
+    return { byMeal, kcal, total: sum(entries.map(nutrientsOf)) };
+  }, [data]);
+  const target = targets && targetFor(targets, date);
+  if (!data || !settings || !target) return null;
+
+  const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true });
+  const burned = data.activities.reduce((a, x) => a + x.kcal, 0);
+  const budget = target.kcal + (settings.addActivity ? burned : 0);
+  const eaten = day.total.total.kcal ?? 0;
+  const left = budget - eaten;
+  const unknownKcal = day.total.count - (day.total.known.kcal ?? 0);
+  const since = settings.lastBackup ?? settings.createdAt;
+  const backupDue = Date.now() - since > 14 * 86_400_000;
+
+  const saveMeal = async (m: Meal) => {
+    const id = newId();
+    await db.recipes.add({ id, kind: "meal", name: `${MEAL_LABEL[m]} vom ${formatDate(date, "d. MMM")}`, portions: 1, items: day.byMeal[m].map(toItem), updatedAt: Date.now() });
+    navigate(`/recipes/${id}/edit`);
+  };
+  const copy = async (m: Meal) => {
+    const ids = await addEntries(data.before.filter((e) => e.meal === m).map(toItem), date, m);
+    toast(`${MEAL_LABEL[m]} kopiert`, { action: { label: "Rückgängig", onClick: () => void db.entries.bulkDelete(ids) } });
+  };
+
+  return (
+    <Page title={relativeDay(date, today)} action={
+      <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link>}>
+      <div className="flex items-center gap-1">
+        <button type="button" aria-label="Vorheriger Tag" onClick={() => setDate(addDays(date, -1))} className="-ml-3 grid size-11 place-items-center rounded-lg"><ChevronLeft className="size-5" strokeWidth={1.5} /></button>
+        <label className="relative flex min-h-11 items-center rounded-lg px-1 text-sm focus-within:ring-2 focus-within:ring-ring">
+          {formatDate(date)}
+          <input type="date" aria-label="Datum wählen" value={date} onChange={(e) => isISODate(e.target.value) && setDate(e.target.value)} className="absolute inset-0 w-full opacity-0" />
+        </label>
+        <button type="button" aria-label="Nächster Tag" onClick={() => setDate(addDays(date, 1))} className="grid size-11 place-items-center rounded-lg"><ChevronRight className="size-5" strokeWidth={1.5} /></button>
+        {date !== today && <TextButton className="ml-auto mr-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
+      </div>
+
+      <Card className="mt-2">
+        <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "über dem Ziel"}</span></p>
+        <DayScale meals={day.kcal} budget={budget} />
+        <p className="text-sm tabular-nums text-muted-foreground">
+          {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && settings.addActivity && ` + ${fmt(burned)} Sport`}
+        </p>
+        {unknownKcal > 0 && <p className="mt-1 text-sm">{unknownKcal === 1 ? "Ein Eintrag hat" : `${unknownKcal} Einträge haben`} keine Kalorienangabe und {unknownKcal === 1 ? "fehlt" : "fehlen"} in der Summe</p>}
+        <div className="mt-4 grid gap-3">
+          <Meter label="Kohlenhydrate" value={day.total.total.carbs ?? 0} max={target.carbs} />
+          <Meter label="Eiweiß" value={day.total.total.protein ?? 0} max={target.protein} />
+          <Meter label="Fett" value={day.total.total.fat ?? 0} max={target.fat} />
+        </div>
+      </Card>
+
+      {MEALS.map((m) => (
+        <Card key={m} className="mt-3 py-2">
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="size-2.5 rounded-sm" style={{ background: `var(--${m})` }} />
+            <h2 className="flex-1 font-semibold">{MEAL_LABEL[m]}</h2>
+            {day.byMeal[m].length > 0 && <span className="text-sm tabular-nums text-muted-foreground">{fmt(day.kcal[m])} kcal</span>}
+            <Link to={`/add?meal=${m}&date=${date}`} aria-label={`Zu ${MEAL_LABEL[m]} hinzufügen`} className="-mr-2 grid size-11 place-items-center rounded-lg"><Plus className="size-5" strokeWidth={1.5} /></Link>
+          </div>
+          {day.byMeal[m].length > 0 && (
+            <ul className="border-t">
+              {day.byMeal[m].map((e) => (
+                <li key={e.id} className="-mr-2 flex items-center border-b last:border-0">
+                  <Link to={`/entry/${e.id}`} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-lg py-2">
+                    <span className="min-w-0 flex-1"><span className="block truncate">{e.name}</span><span className="block truncate text-sm text-muted-foreground">{amountText(e)}{e.brand && `, ${e.brand}`}</span></span>
+                    <span className="tabular-nums">{e.base.kcal === undefined ? "–" : fmt(nutrientsOf(e).kcal!)}</span>
+                  </Link>
+                  <button type="button" aria-label={`${e.name} löschen`} onClick={() => removeEntry(e)} className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground"><Trash2 className="size-4" strokeWidth={1.5} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {day.byMeal[m].length > 1 && <TextButton onClick={() => saveMeal(m)}>Als Mahlzeit speichern</TextButton>}
+          {day.byMeal[m].length === 0 && data.before.some((e) => e.meal === m) && <TextButton onClick={() => copy(m)}>Vom Vortag kopieren</TextButton>}
+        </Card>
+      ))}
+
+      <Card className="mt-3 py-2">
+        <div className="flex items-center gap-2">
+          <Dumbbell aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
+          <h2 className="flex-1 font-semibold">Sport</h2>
+          {burned > 0 && <span className="text-sm tabular-nums text-muted-foreground">{fmt(burned)} kcal</span>}
+          <Link to={`/activity?date=${date}`} aria-label="Sport hinzufügen" className="-mr-2 grid size-11 place-items-center rounded-lg"><Plus className="size-5" strokeWidth={1.5} /></Link>
+        </div>
+        {data.activities.length > 0 && (
+          <ul className="border-t">
+            {data.activities.map((a) => (
+              <li key={a.id} className="-mr-2 flex min-h-14 items-center gap-3 border-b last:border-0">
+                <span className="min-w-0 flex-1"><span className="block truncate">{a.name}</span>{a.minutes !== undefined && <span className="text-sm text-muted-foreground">{fmt(a.minutes)} Minuten</span>}</span>
+                <span className="tabular-nums">{fmt(a.kcal)}</span>
+                <button type="button" aria-label={`${a.name} löschen`} className="grid size-11 place-items-center rounded-lg text-muted-foreground"
+                  onClick={() => { void db.activities.delete(a.id); toast(`${a.name} gelöscht`, { action: { label: "Rückgängig", onClick: () => void db.activities.put(a) } }); }}>
+                  <Trash2 className="size-4" strokeWidth={1.5} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {day.total.count > 0 && <Section title="Der ganze Tag"><NutritionTable base={day.total.total} baseLabel="Summe" /></Section>}
+      {backupDue && day.total.count > 0 && (
+        <p className="mt-6 text-sm text-muted-foreground">Dein letztes Backup liegt über zwei Wochen zurück. <Link to="/settings" className="font-medium text-needle underline underline-offset-4">Jetzt sichern</Link></p>
+      )}
+    </Page>
+  );
+}

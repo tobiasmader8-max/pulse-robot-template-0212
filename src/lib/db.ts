@@ -1,0 +1,131 @@
+import Dexie, { type EntityTable } from "dexie";
+import { useLiveQuery } from "dexie-react-hooks";
+import type { ISODate } from "./dates";
+import type { Nutrients, Portioned, Profile, TargetRow } from "./nutrition";
+
+export type SourceId = "own" | "off" | "usda" | "bls";
+export const SOURCE_LABEL: Record<SourceId, string> = {
+  own: "Eigenes Lebensmittel",
+  off: "Open Food Facts",
+  usda: "USDA FoodData Central",
+  bls: "Bundeslebensmittelschlüssel",
+};
+
+export type Food = {
+  id: string;
+  source: SourceId;
+  name: string;
+  brand?: string;
+  barcode?: string;
+  basis: "g" | "ml";
+  /** je 100 g bzw. 100 ml; fehlende Schlüssel = keine Angabe */
+  per100: Nutrients;
+  servings: { label: string; amount: number }[];
+  image?: string;
+  nutriScore?: "a" | "b" | "c" | "d" | "e";
+  nova?: 1 | 2 | 3 | 4;
+  /** undefined = keine Angabe */
+  allergens?: string[];
+  traces?: string[];
+  additives?: string[];
+  ingredients?: string;
+  updatedAt: number;
+  lastUsed?: number;
+  lastAmount?: number;
+  favorite?: 0 | 1;
+};
+
+export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type Meal = (typeof MEALS)[number];
+export const MEAL_LABEL: Record<Meal, string> = {
+  breakfast: "Frühstück",
+  lunch: "Mittagessen",
+  dinner: "Abendessen",
+  snack: "Snacks",
+};
+export const isMeal = (s: unknown): s is Meal => MEALS.includes(s as Meal);
+export const mealByTime = (h = new Date().getHours()): Meal =>
+  h >= 4 && h < 11 ? "breakfast" : h >= 11 && h < 15 ? "lunch" : h >= 17 && h < 22 ? "dinner" : "snack";
+
+export type Unit = "g" | "ml" | "portion" | "quick";
+export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodId?: string; recipeId?: string };
+/** Einträge tragen eine Kopie der Nährwerte, damit alte Tage unverändert bleiben. */
+export type Entry = Item & { id: string; date: ISODate; meal: Meal; createdAt: number };
+/** recipe = wird als Portion eingetragen, meal = trägt alle Zutaten einzeln ein */
+export type Recipe = { id: string; kind: "recipe" | "meal"; name: string; portions: number; items: Item[]; updatedAt: number };
+export type Activity = { id: string; date: ISODate; name: string; minutes?: number; kcal: number; createdAt: number };
+export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
+export type BodyKey = (typeof BODY_KEYS)[number];
+export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
+export type Settings = {
+  id: "me";
+  profile: Profile;
+  manualTargets: boolean;
+  addActivity: boolean;
+  usdaKey?: string;
+  createdAt: number;
+  lastBackup?: number;
+};
+
+export const db = new Dexie("tagwaage") as Dexie & {
+  foods: EntityTable<Food, "id">;
+  entries: EntityTable<Entry, "id">;
+  recipes: EntityTable<Recipe, "id">;
+  activities: EntityTable<Activity, "id">;
+  measurements: EntityTable<Measurement, "date">;
+  targets: EntityTable<TargetRow, "from">;
+  settings: EntityTable<Settings, "id">;
+};
+db.version(1).stores({
+  foods: "id, barcode, lastUsed, favorite, source",
+  entries: "id, date",
+  recipes: "id, updatedAt",
+  activities: "id, date",
+  measurements: "date",
+  targets: "from",
+  settings: "id",
+});
+
+/** crypto.randomUUID gibt es nur über HTTPS; der Ersatz hält lokale Tests im WLAN am Laufen. */
+export const newId = () => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+/** Speichert ein Lebensmittel, ohne Favorit und Nutzungsverlauf zu verlieren. */
+export async function saveFood(food: Food) {
+  await db.transaction("rw", db.foods, async () => {
+    const old = await db.foods.get(food.id);
+    await db.foods.put({
+      ...food,
+      favorite: food.favorite ?? old?.favorite,
+      lastUsed: food.lastUsed ?? old?.lastUsed,
+      lastAmount: food.lastAmount ?? old?.lastAmount,
+    });
+  });
+  return food;
+}
+
+export const foodItem = (food: Food, amount: number): Item => ({
+  name: food.name,
+  brand: food.brand,
+  foodId: food.id,
+  amount,
+  unit: food.basis,
+  base: food.per100,
+  baseAmount: 100,
+});
+
+export async function addEntries(items: Item[], date: ISODate, meal: Meal) {
+  const now = Date.now();
+  const entries: Entry[] = items.map((item, i) => ({ ...item, id: newId(), date, meal, createdAt: now + i }));
+  await db.transaction("rw", db.entries, db.foods, async () => {
+    await db.entries.bulkAdd(entries);
+    for (const e of entries)
+      if (e.foodId) await db.foods.update(e.foodId, { lastUsed: now, lastAmount: e.amount });
+  });
+  return entries.map((e) => e.id);
+}
+
+/** undefined = lädt noch, null = noch nicht eingerichtet */
+export const useSettings = () => useLiveQuery(async () => (await db.settings.get("me")) ?? null);
+export const useTargets = () => useLiveQuery(() => db.targets.orderBy("from").toArray());
+export const latestWeight = async () =>
+  (await db.measurements.orderBy("date").reverse().filter((m) => m.weight !== undefined).first())?.weight;

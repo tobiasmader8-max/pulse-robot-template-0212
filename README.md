@@ -1,69 +1,49 @@
-# Welcome to your Lovable project
+# Tagwaage
 
-## Project info
+Kalorien- und Nährwert-Tagebuch als Web-App für das iPhone. Barcode-Scan, Rezepte, Sport, Gewicht und Auswertung. Alle Einträge bleiben auf dem Gerät.
 
-**URL**: https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727
+## Auf dem iPhone installieren
 
-## How can I edit this code?
+1. Die veröffentlichte Adresse in Safari öffnen
+2. „Teilen“, dann „Zum Home-Bildschirm“
+3. Tagwaage vom Home-Bildschirm öffnen und einrichten
 
-There are several ways of editing your application.
+Erst installieren, dann einrichten: Safari und die installierte App haben getrennte Speicher. Wer die App vom Home-Bildschirm löscht, löscht auch die Daten. Backups gibt es in den Einstellungen.
 
-**Use Lovable**
+## Veröffentlichen
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727) and start prompting.
+Einmalig in GitHub unter Settings → Pages als Quelle „GitHub Actions“ wählen. Danach veröffentlicht jeder Push auf `main` über `.github/workflows/deploy.yml`. Wird das Repository umbenannt, muss `base` in `vite.config.ts` angepasst werden.
 
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Entwickeln
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+npm run dev        # http://localhost:8080/pulse-robot-template-0212/
+npm test
+npm run typecheck
+npm run lint
+npm run build
 ```
 
-**Edit a file directly in GitHub**
+Die Kamera funktioniert nur über HTTPS oder `localhost`.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Aufbau
 
-**Use GitHub Codespaces**
+| Pfad | Inhalt |
+| --- | --- |
+| `src/lib/nutrition.ts` | Nährstoffe, Ziele, Summen, Trend und Prognose |
+| `src/lib/db.ts` | IndexedDB-Tabellen (Dexie) |
+| `src/lib/sources/` | Open Food Facts, USDA, BLS und die Reihenfolge der Abfrage |
+| `src/lib/backup.ts` | Export, geprüfter Import, CSV |
+| `src/features/` | Eine Mappe pro Bereich der App |
+| `scripts/build-bls.py` | Erzeugt `public/bls.json` aus der BLS-Tabelle |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+Ein Barcode wird der Reihe nach gesucht: eigene Produkte, Zwischenspeicher (30 Tage), Open Food Facts, USDA. Eine weitere Datenbank braucht eine Datei in `src/lib/sources/`, einen Eintrag in `lookupBarcode` und ihre Adresse in der Content Security Policy in `vite.config.ts`.
 
-## What technologies are used for this project?
+## Datenquellen
 
-This project is built with .
+- [Open Food Facts](https://world.openfoodfacts.org), Open Database License, Bilder CC BY-SA
+- Max Rubner-Institut (2025): [Bundeslebensmittelschlüssel (BLS), Version 4.0](https://doi.org/10.25826/Data20251217-134202-0), CC BY 4.0. Für die App auf 26 Nährstoffe gekürzt, Vitamin B6 in mg umgerechnet
+- U.S. Department of Agriculture, [FoodData Central](https://fdc.nal.usda.gov)
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
-
-## How can I deploy this project?
-
-Simply open [Lovable](https://lovable.dev/projects/35d72d2e-6e25-40e5-9b0c-c0d1a7c1b727) and click on Share -> Publish.
-
-## I want to use a custom domain - is that possible?
-
-We don't support custom domains (yet). If you want to deploy your project under your own domain then we recommend using Netlify. Visit our docs for more details: [Custom domains](https://docs.lovable.dev/tips-tricks/custom-domain/)
+Gestaltung nach [unslop](https://x.com/heydamir) von Damir Sokolovsky, CC BY 4.0.

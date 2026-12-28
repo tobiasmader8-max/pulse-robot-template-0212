@@ -1,0 +1,164 @@
+import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLiveQuery } from "dexie-react-hooks";
+import { ChevronRight, ScanBarcode, Search } from "lucide-react";
+import { Choice, Hint, NoticeEmpty, Section, TextButton } from "@/components/kit";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { OwnFoodForm } from "@/features/product/OwnFoodForm";
+import { db, saveFood, SOURCE_LABEL, useSettings, type Food } from "@/lib/db";
+import { fmt } from "@/lib/nutrition";
+import { lookupBarcode, rankFoods, refreshOff, type Lookup } from "@/lib/sources";
+import { blsAll } from "@/lib/sources/bls";
+import { errorText } from "@/lib/sources/http";
+import { offSearch } from "@/lib/sources/off";
+import { usdaSearch } from "@/lib/sources/usda";
+
+const Scanner = lazy(() => import("@/features/scanner/Scanner"));
+
+function useDebounced(value: string, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = window.setTimeout(() => setV(value), ms);
+    return () => window.clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+export function FoodRow({ food, onPick }: { food: Food; onPick: (f: Food) => void }) {
+  return (
+    <li className="border-b last:border-0">
+      <button type="button" onClick={() => onPick(food)} className="flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2">{food.name}</span>
+          <span className="block truncate text-sm text-muted-foreground">{food.brand ?? SOURCE_LABEL[food.source]}</span>
+        </span>
+        <span className="shrink-0 text-right text-sm tabular-nums text-muted-foreground">
+          {food.per100.kcal === undefined ? "keine Angabe" : <><span className="font-medium text-foreground">{fmt(food.per100.kcal)}</span> kcal</>}<br />je 100 {food.basis}
+        </span>
+        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+      </button>
+    </li>
+  );
+}
+const List = ({ foods, onPick }: { foods: Food[]; onPick: (f: Food) => void }) => (
+  <ul className="rounded-2xl border bg-card px-4">{foods.map((f) => <FoodRow key={f.id} food={f} onPick={onPick} />)}</ul>
+);
+
+type Tab = "recent" | "favorite" | "own";
+const EMPTY: Record<Tab, [string, string]> = {
+  recent: ["Noch nichts eingetragen", "Suche oben ein Lebensmittel oder scanne einen Barcode"],
+  favorite: ["Noch keine Favoriten", "Tippe bei einem Lebensmittel auf den Stern"],
+  own: ["Noch keine eigenen Lebensmittel", "Lege an, was in keiner Datenbank steht"],
+};
+
+/** Suchen, scannen oder anlegen. Das gewählte Lebensmittel ist beim Aufruf von onPick bereits gespeichert. */
+export function FoodPicker({ onPick, startScan = false, scanKey }: { onPick: (f: Food) => void; startScan?: boolean; scanKey?: string }) {
+  const settings = useSettings();
+  const [view, setView] = useState<"list" | "scan" | "create">(startScan ? "scan" : "list");
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState<Tab>("recent");
+  const [busy, setBusy] = useState(false);
+  const [missing, setMissing] = useState<{ code: string; failed: Extract<Lookup, { status: "missing" }>["failed"] }>();
+  // Antwortet eine Datenbank erst nach dem Verlassen der Seite, darf sie nicht mehr navigieren.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+  const [usdaFor, setUsdaFor] = useState<string>();
+  useEffect(() => { setView(startScan ? "scan" : "list"); setMissing(undefined); }, [startScan, scanKey]);
+
+  const term = useDeferredValue(q.trim());
+  const remote = useDebounced(q.trim(), 700);
+  const enabled = remote.length >= 3 && remote === q.trim();
+  const local = useLiveQuery(async () => {
+    if (term) return rankFoods(await db.foods.toArray(), term, 8);
+    if (tab === "recent") return db.foods.orderBy("lastUsed").reverse().limit(30).toArray();
+    if (tab === "favorite") return db.foods.where("favorite").equals(1).sortBy("name");
+    return db.foods.where("source").equals("own").sortBy("name");
+  }, [term, tab]);
+  const bls = useQuery({ queryKey: ["bls"], queryFn: blsAll, staleTime: Infinity });
+  const off = useQuery({ queryKey: ["off", remote], enabled, queryFn: ({ signal }) => offSearch(remote, signal) });
+  const usda = useQuery({ queryKey: ["usda", usdaFor], enabled: !!usdaFor && usdaFor === q.trim(), queryFn: ({ signal }) => usdaSearch(usdaFor!, settings?.usdaKey, signal) });
+
+  const pick = async (f: Food) => {
+    onPick(await saveFood(f));
+    // Suchtreffer sind unvollständig; Bild, Allergene und Zusatzstoffe im Hintergrund nachladen.
+    if (f.source === "off" && f.barcode) void refreshOff(f.barcode).catch(() => undefined);
+  };
+  const onCode = async (code: string) => {
+    setBusy(true);
+    const res = await lookupBarcode(code, settings?.usdaKey);
+    if (!alive.current) return;
+    setBusy(false);
+    if (res.status === "found") onPick(res.food);
+    else { setMissing({ code, failed: res.failed }); setView("list"); }
+  };
+
+  if (view === "create")
+    return <OwnFoodForm initial={{ name: q.trim(), barcode: missing?.code }} onSaved={onPick} onCancel={() => setView("list")} />;
+  if (view === "scan")
+    return (
+      <>
+        <Suspense fallback={<div className="aspect-[4/3] w-full rounded-2xl bg-muted" />}><Scanner onCode={onCode} busy={busy} /></Suspense>
+        <TextButton className="mt-2" onClick={() => setView("list")}>Stattdessen suchen</TextButton>
+      </>
+    );
+
+  if (missing)
+    return (
+      <div className="grid gap-4">
+        <NoticeEmpty title={missing.failed.length ? "Gerade nicht auffindbar" : "Dieses Produkt kennt keine Datenbank"}>
+          <p className="tabular-nums">Barcode {missing.code}</p>
+          {missing.failed.map((f) => <p key={f.source} className="mt-1">{SOURCE_LABEL[f.source]}: {errorText(f.error)}</p>)}
+        </NoticeEmpty>
+        {missing.failed.length > 0 && <Button className="h-12" disabled={busy} onClick={() => onCode(missing.code)}>Noch einmal versuchen</Button>}
+        <Button className="h-12" variant={missing.failed.length ? "secondary" : "default"} onClick={() => setView("create")}>Selbst anlegen</Button>
+        <TextButton onClick={() => { setMissing(undefined); setView("scan"); }}>Anderes Produkt scannen</TextButton>
+        <TextButton onClick={() => setMissing(undefined)}>Nach dem Namen suchen</TextButton>
+      </div>
+    );
+
+  const localIds = new Set(local?.map((f) => f.id));
+  const basics = term.length >= 2 ? rankFoods(bls.data ?? [], term, 8).filter((f) => !localIds.has(f.id)) : [];
+  const products = off.data?.filter((f) => !localIds.has(f.id));
+  return (
+    <>
+      <div className="flex gap-2">
+        <div className="relative flex-1">
+          <Search aria-hidden className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+          <Input type="search" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen" autoComplete="off" autoCorrect="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} className="h-12 rounded-lg bg-card pl-10 text-base md:text-base" />
+        </div>
+        <Button className="size-12 shrink-0" aria-label="Barcode scannen" onClick={() => setView("scan")}><ScanBarcode className="!size-5" strokeWidth={1.5} /></Button>
+      </div>
+
+      {!term ? (
+        <div className="mt-4">
+          <Choice<Tab> label="Schnellauswahl" value={tab} onChange={setTab} options={[{ value: "recent", label: "Zuletzt" }, { value: "favorite", label: "Favoriten" }, { value: "own", label: "Eigene" }]} />
+          <div className="mt-3">{local && (local.length ? <List foods={local} onPick={onPick} /> : <NoticeEmpty title={EMPTY[tab][0]}>{EMPTY[tab][1]}</NoticeEmpty>)}</div>
+        </div>
+      ) : (
+        <>
+          {!!local?.length && <Section title="Schon benutzt" className="mt-4"><List foods={local} onPick={onPick} /></Section>}
+          {basics.length > 0 && <Section title="Grundnahrungsmittel" className="mt-4"><List foods={basics} onPick={pick} /></Section>}
+          <Section title="Produkte" className="mt-4">
+            <div aria-live="polite">
+              {q.trim().length < 3 ? <Hint>Ab drei Buchstaben wird auch Open Food Facts durchsucht</Hint>
+                : !enabled || off.isPending ? <Hint>Open Food Facts wird durchsucht</Hint>
+                : off.isError ? <><Hint tone="warn">{errorText(off.error)}</Hint><TextButton onClick={() => off.refetch()}>Noch einmal versuchen</TextButton></>
+                : products!.length ? <List foods={products!} onPick={pick} /> : <Hint>Keine weiteren Produkte mit diesem Namen</Hint>}
+            </div>
+          </Section>
+          <Section title="USDA, auf Englisch" className="mt-4">
+            {usdaFor !== q.trim() ? <TextButton onClick={() => setUsdaFor(q.trim())}>Auch in der US-Datenbank suchen</TextButton>
+              : usda.isPending ? <Hint>USDA wird durchsucht</Hint>
+              : usda.isError ? <><Hint tone="warn">{errorText(usda.error)}</Hint><TextButton onClick={() => usda.refetch()}>Noch einmal versuchen</TextButton></>
+              : usda.data.length ? <List foods={usda.data} onPick={pick} /> : <Hint>Kein Treffer. Die Namen dort sind englisch, zum Beispiel „oats“ statt „Haferflocken“.</Hint>}
+          </Section>
+        </>
+      )}
+      <TextButton className="mt-4" onClick={() => setView("create")}>Eigenes Lebensmittel anlegen</TextButton>
+    </>
+  );
+}
