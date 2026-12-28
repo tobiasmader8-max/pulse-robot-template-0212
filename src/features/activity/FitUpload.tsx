@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { db, type Activity } from "@/lib/db";
 import { fmt } from "@/lib/nutrition";
-import { activeKcal, fileFromText, readTrainings, REDUCTION } from "@/lib/fit";
+import { activeKcal, fileFromText, readTrainings } from "@/lib/fit";
 
 type Row = Omit<Activity, "kcal"> & { kcal: number | undefined; info: string };
 
@@ -26,7 +26,7 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
         const list = await readTrainings(f);
         if (!list.length) bad.push(f.name);
         // Gleiche Startzeit, gleiches Training: erneutes Hochladen zählt nicht doppelt.
-        for (const t of list) found.push({ id: `fit:${t.start}`, date: t.date, name: t.name, minutes: t.minutes, kcal: activeKcal(t, weight), createdAt: t.start, fit: true, info: t.kcal === undefined ? "Die Datei enthält keine Kalorien" : `Laut Datei ${fmt(t.kcal)} kcal${t.reduced ? `, um ${REDUCTION} % gesenkt` : ""}` });
+        for (const t of list) found.push({ id: `fit:${t.start}`, date: t.date, name: t.name, minutes: t.minutes, kcal: activeKcal(t, weight), createdAt: t.start, fit: true, info: t.kcal === undefined ? "Die Datei enthält keine Kalorien" : `Laut Datei ${fmt(t.kcal)} kcal${t.cut ? `, davon ${fmt(t.cut, 1)} % abgezogen` : ""}` });
       } catch {
         bad.push(f.name);
       }
