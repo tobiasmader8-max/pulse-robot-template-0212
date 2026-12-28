@@ -210,3 +210,25 @@ export async function toJpeg(file: Blob): Promise<string> {
     URL.revokeObjectURL(url);
   }
 }
+
+export type AiFailure = { id: AiId; error: unknown };
+/** Eingerichtete Anbieter, der gewählte zuerst. */
+export const aiOrder = (ai?: AiConfig): AiId[] =>
+  AI_IDS.filter((x) => ai?.keys[x]).sort((a, b) => Number(b === ai?.active) - Number(a === ai?.active));
+
+/** Fragt die Anbieter der Reihe nach, bis einer antwortet. Ohne items sind alle gescheitert. */
+export async function estimateAny(ai: AiConfig, jpeg: string, note: string, signal: AbortSignal, onTry: (id: AiId) => void): Promise<{ id?: AiId; items?: Item[]; failed: AiFailure[] }> {
+  const failed: AiFailure[] = [];
+  for (const id of aiOrder(ai)) {
+    onTry(id);
+    try {
+      return { id, items: await estimate(id, ai.keys[id]!, jpeg, note, signal), failed };
+    } catch (error) {
+      if (signal.aborted) throw error;
+      failed.push({ id, error });
+      // Ohne Internet scheitern auch alle anderen.
+      if (navigator.onLine === false) break;
+    }
+  }
+  return { failed };
+}

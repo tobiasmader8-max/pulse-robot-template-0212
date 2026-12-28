@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AiError, estimate, loadModels, parseAnswer, sortModels, type AiId } from "@/lib/ai";
+import { AiError, aiOrder, estimate, estimateAny, loadModels, parseAnswer, sortModels, type AiId } from "@/lib/ai";
 import { exportJson, importBackup, parseBackup } from "@/lib/backup";
 import { db } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
@@ -102,4 +102,45 @@ it("Schlüssel stehen nicht im Backup und überleben das Einspielen", async () =
   expect(json).not.toContain("geheim");
   await importBackup(parseBackup(json)!);
   expect(await db.settings.get("me")).toMatchObject({ ai, usdaKey: "geheim-456" });
+});
+
+describe("Nächster Anbieter", () => {
+  const k = { key: "k", model: "m" };
+  const ai = { active: "groq" as const, keys: { gemini: k, groq: k, openai: k } };
+  const ok = () => reply(200, { choices: [{ message: { content: good } }] });
+  const go = async (signal = new AbortController().signal) => {
+    const tried: AiId[] = [];
+    const res = await estimateAny(ai, "QUJD", "", signal, (id) => tried.push(id));
+    return { ...res, tried };
+  };
+  it("beginnt mit dem gewählten und nimmt nur eingerichtete", () => {
+    expect(aiOrder(ai)).toEqual(["groq", "gemini", "openai"]);
+    expect(aiOrder({ active: "anthropic", keys: { groq: k } })).toEqual(["groq"]);
+    expect(aiOrder()).toEqual([]);
+  });
+  it("bleibt beim ersten, wenn er antwortet", async () => {
+    const { f } = mock(ok());
+    expect(await go()).toMatchObject({ id: "groq", failed: [], tried: ["groq"] });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("geht bei ungültigem Schlüssel und Limit weiter", async () => {
+    mock(reply(401, {}), reply(429, {}), ok());
+    const res = await go();
+    expect(res).toMatchObject({ id: "openai", tried: ["groq", "gemini", "openai"] });
+    expect(res.items).toHaveLength(1);
+    expect(res.failed.map((x) => [x.id, (x.error as AiError).kind])).toEqual([["groq", "auth"], ["gemini", "limit"]]);
+  });
+  it("nennt alle Gründe, wenn keiner antwortet", async () => {
+    mock(reply(401, {}), reply(503, {}), reply(429, {}));
+    const res = await go();
+    expect(res.items).toBeUndefined();
+    expect(res.failed.map((x) => (x.error as AiError).kind)).toEqual(["auth", "server", "limit"]);
+  });
+  it("fragt nach einem Abbruch niemanden mehr", async () => {
+    const ctrl = new AbortController();
+    const f = vi.fn<typeof fetch>().mockImplementation(async () => { ctrl.abort(); throw new DOMException("x", "AbortError"); });
+    vi.stubGlobal("fetch", f);
+    await expect(go(ctrl.signal)).rejects.toBeDefined();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
 });
