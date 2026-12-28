@@ -11,4 +11,9 @@ window.addEventListener("unhandledrejection", () => {
 // Safari auf dem iPhone übergeht user-scalable=no, deshalb die Zoom-Geste selbst abfangen.
 for (const type of ["gesturestart", "gesturechange"]) document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 
+// Zusätzlich zur Sperre im CSS: Außerhalb von Eingabefeldern beginnt keine Textauswahl, also auch keine Lupe.
+document.addEventListener("selectstart", (e) => {
+  if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) e.preventDefault();
+});
+
 createRoot(document.getElementById("root")!).render(<App />);
