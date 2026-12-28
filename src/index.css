@@ -81,6 +81,18 @@
   * {
     @apply border-border;
   }
+  /* Langes Drücken gehört den Gesten. Sperrt man nur die Zeile, markiert das iPhone den nächstgelegenen Text. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
   html {
     -webkit-text-size-adjust: 100%;
     /* Nur scrollen, kein Zoom mit zwei Fingern oder Doppeltippen. */
