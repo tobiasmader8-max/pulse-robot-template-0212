@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { CoveredContext } from "@/components/sheet";
 import { Flashlight, ImageUp } from "lucide-react";
 import { BarcodeDetector, prepareZXingModule } from "barcode-detector/ponyfill";
 import wasmUrl from "zxing-wasm/reader/zxing_reader.wasm?url";
@@ -34,8 +35,9 @@ export default function Scanner({ onCode, busy }: { onCode: (code: string) => vo
   const [manual, setManual] = useState("");
   const [note, setNote] = useState<string>();
 
+  const covered = useContext(CoveredContext);
   useEffect(() => {
-    if (busy) return;
+    if (busy || covered) return;
     let stopped = false;
     let stream: MediaStream | undefined;
     let timer: number | undefined;
@@ -80,7 +82,7 @@ export default function Scanner({ onCode, busy }: { onCode: (code: string) => vo
     document.addEventListener("visibilitychange", onVisibility);
     void start();
     return () => { stopped = true; document.removeEventListener("visibilitychange", onVisibility); stop(); };
-  }, [busy]);
+  }, [busy, covered]);
 
   const fromImage = async (f?: File) => {
     if (!f) return;

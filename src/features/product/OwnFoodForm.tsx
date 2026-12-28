@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, TextButton, useBack } from "@/components/kit";
+import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, TextButton } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { normalizeBarcode } from "@/lib/barcode";
 import { db, newId, saveFood, type Food } from "@/lib/db";
@@ -74,14 +74,16 @@ export function OwnFoodForm({ initial, onSaved, onCancel }: { initial: Partial<F
 
 export function OwnFoodPage() {
   const { id = "" } = useParams();
-  const back = useBack();
   const navigate = useNavigate();
+  const { search, state } = useLocation();
+  // Tag, Mahlzeit und die Seite unter dem Fenster bleiben erhalten.
+  const show = (foodId: string) => navigate(`/food/${encodeURIComponent(foodId)}${search}`, { replace: true, state });
   const food = useLiveQuery(async () => (await db.foods.get(id)) ?? null, [id]);
   if (food === undefined) return null;
   if (food === null) return <Page title="Nicht gefunden" back="/"><NoticeEmpty title="Dieses Lebensmittel gibt es hier nicht mehr" /></Page>;
   return (
-    <Page title={food.source === "own" ? "Lebensmittel bearbeiten" : "Werte korrigieren"} back="/">
-      <OwnFoodForm key={food.id} initial={food} onCancel={back} onSaved={(f) => { toast("Gespeichert"); navigate(`/food/${encodeURIComponent(f.id)}`, { replace: true }); }} />
+    <Page title={food.source === "own" ? "Lebensmittel bearbeiten" : "Werte korrigieren"} onBack={() => show(food.id)}>
+      <OwnFoodForm key={food.id} initial={food} onCancel={() => show(food.id)} onSaved={(f) => { toast("Gespeichert"); show(f.id); }} />
       {food.source === "own" && (
         <TextButton className="mt-2 text-destructive" onClick={() => {
           void db.foods.delete(food.id);

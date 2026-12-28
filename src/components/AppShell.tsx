@@ -1,6 +1,6 @@
 import { Fragment, Suspense, type ReactNode } from "react";
 import { BarChart3, BookOpen, Soup, Weight } from "lucide-react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { QuickMenu } from "@/components/QuickMenu";
 import { useTabSwipe } from "@/components/tab-swipe";
 import { useKeyboard } from "@/components/use-keyboard";
@@ -16,7 +16,8 @@ const PATHS = TABS.map((t) => t.to);
 
 /** pages: Inhalt der vier Tabs, je Adresse. Alles andere kommt aus den Routen. */
 export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const typing = useKeyboard();
   const { box, index, peek, going } = useTabSwipe(PATHS, pathname);
   // Ein geöffnetes Rezept gehört in der Leiste weiter zu Rezepte.
@@ -42,7 +43,13 @@ export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
           {TABS.map(({ to, label, icon: Icon }, i) => (
             <Fragment key={to}>
             {i === 2 && <QuickMenu />}
-            <Link to={to} aria-current={i === active ? "page" : undefined} className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.75rem] text-[11px] leading-none text-foreground", i === active && "font-semibold")}>
+            <Link to={to} onClick={(e) => {
+              if (pathname !== to) return;
+              // Noch einmal antippen: nach oben, im Tagebuch auch zurück zu heute.
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+              if (search) navigate(to, { replace: true });
+            }} aria-current={i === active ? "page" : undefined} className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.75rem] text-[11px] leading-none text-foreground", i === active && "font-semibold")}>
               <Icon className="size-5" strokeWidth={1.5} aria-hidden />
               {label}
             </Link>

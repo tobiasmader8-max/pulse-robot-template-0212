@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { AppShell } from "@/components/AppShell";
+import { useScrollMemory } from "@/components/scroll-memory";
+import { CoveredContext, SheetHost, splitLocation } from "@/components/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { AddPage } from "@/features/add/AddPage";
 import { ActivityPage } from "@/features/activity/ActivityPage";
@@ -39,6 +41,9 @@ function UpdatePrompt() {
 
 function Content() {
   const settings = useSettings();
+  const location = useLocation();
+  const { page, sheet } = useMemo(() => splitLocation(location), [location]);
+  useScrollMemory(page, useNavigationType());
   useEffect(() => {
     if (settings === null) void ensureDefaults();
   }, [settings]);
@@ -46,13 +51,12 @@ function Content() {
   useEffect(() => { void Promise.all([loadBody(), loadStats()]).catch(() => undefined); }, []);
   if (!settings) return null;
   return (
-    <Suspense fallback={null}>
-        <Routes>
+    <CoveredContext.Provider value={!!sheet}>
+      <Suspense fallback={null}>
+        <Routes location={page}>
           <Route element={<AppShell pages={PAGES} />}>
             <Route index element={null} />
             <Route path="add" element={<AddPage />} />
-            <Route path="food/:id" element={<FoodPage />} />
-            <Route path="entry/:id" element={<EntryPage />} />
             <Route path="own/:id" element={<OwnFoodPage />} />
             <Route path="activity" element={<ActivityPage />} />
             <Route path="recipes" element={null} />
@@ -64,7 +68,16 @@ function Content() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
-    </Suspense>
+      </Suspense>
+      <SheetHost location={sheet}>
+        {(l) => (
+          <Routes location={l} key={l.pathname}>
+            <Route path="food/:id" element={<FoodPage />} />
+            <Route path="entry/:id" element={<EntryPage />} />
+          </Routes>
+        )}
+      </SheetHost>
+    </CoveredContext.Provider>
   );
 }
 

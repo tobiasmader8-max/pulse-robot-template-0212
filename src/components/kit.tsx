@@ -1,9 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import * as Menu from "@radix-ui/react-select";
-import { Check, ChevronDown, ChevronLeft, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronsUpDown, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { fmt, parseNum } from "@/lib/nutrition";
+import { useSheet } from "@/components/sheet";
+import { useKeyboard } from "@/components/use-keyboard";
 import { cn } from "@/lib/utils";
 
 /** Zurück, auch wenn die Seite direkt geöffnet wurde und es keinen Verlauf gibt. */
@@ -12,25 +14,43 @@ export function useBack(fallback = "/") {
   return () => (window.history.state?.idx > 0 ? navigate(-1) : navigate(fallback, { replace: true }));
 }
 
+const TitleRow = ({ start, title, subtitle, action }: { start: ReactNode; title?: ReactNode; subtitle?: ReactNode; action?: ReactNode }) => (
+  <div className="grid min-h-14 grid-cols-[minmax(2.75rem,1fr)_minmax(0,auto)_minmax(2.75rem,1fr)] items-center py-1">
+    {start}
+    <div className="min-w-0 text-center">
+      <h1 className="line-clamp-3 text-balance break-words text-lg font-semibold leading-6">{title}</h1>
+      {subtitle && <p className="truncate text-sm leading-5 text-muted-foreground">{subtitle}</p>}
+    </div>
+    <div className="-mr-3 justify-self-end">{action}</div>
+  </div>
+);
+
 export function Page({ title, subtitle, bar, back, onBack, action, children, className }: {
   title?: ReactNode; subtitle?: ReactNode; /** Eigener Inhalt der Kopfzeile statt Titel und Aktion */ bar?: ReactNode; back?: string; onBack?: () => void; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   const goBack = useBack(back);
+  const sheet = useSheet();
+  const typing = useKeyboard();
+  if (sheet)
+    return (
+      <>
+        <header className="shrink-0 px-4 pt-2">
+          <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-foreground/25" />
+          <TitleRow title={title} subtitle={subtitle} action={action}
+            start={<button type="button" onClick={sheet.close} aria-label="Schließen" className="-ml-3 grid size-11 place-items-center rounded-lg"><X className="size-6" strokeWidth={1.5} /></button>} />
+        </header>
+        <div className={cn("min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+2rem)]", typing && "pb-[50vh]", className)}>{children}</div>
+      </>
+    );
   return (
     <main className={cn("mx-auto max-w-lg px-4 pb-32", className)}>
       {/* Deckend und fest, damit Inhalt beim Scrollen nicht unter der Statusleiste durchscheint. */}
       <header className="sticky top-0 z-30 -mx-4 bg-background px-4 pt-[env(safe-area-inset-top)]">
         {bar ?? (back || onBack ? (
-          <div className="grid min-h-14 grid-cols-[minmax(2.75rem,1fr)_minmax(0,auto)_minmax(2.75rem,1fr)] items-center py-1">
+          <TitleRow title={title} subtitle={subtitle} action={action} start={
             <button type="button" onClick={onBack ?? goBack} aria-label="Zurück" className="-ml-3 grid size-11 place-items-center rounded-lg">
               <ChevronLeft className="size-6" strokeWidth={1.5} />
-            </button>
-            <div className="min-w-0 text-center">
-              <h1 className="line-clamp-3 text-balance break-words text-lg font-semibold leading-6">{title}</h1>
-              {subtitle && <p className="truncate text-sm leading-5 text-muted-foreground">{subtitle}</p>}
-            </div>
-            <div className="-mr-3 justify-self-end">{action}</div>
-          </div>
+            </button>} />
         ) : <div className="flex min-h-14 items-center gap-1 py-2">
         <h1 className="min-w-0 flex-1 break-words text-2xl font-semibold leading-tight">{title}</h1>
         {action}
@@ -118,6 +138,10 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   );
 }
 
+/** Aussehen aller Glasmenüs */
+export const MENU = "glass z-50 max-w-[calc(100vw-1.5rem)] rounded-2xl p-1 text-foreground [--glass-fill:0.86] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95";
+export const MENU_ITEM = "relative flex min-h-11 cursor-pointer select-none items-center rounded-xl py-2 text-base outline-none data-[highlighted]:bg-foreground/10";
+
 /** Aufklappmenü aus Glas. inline: schwebende Kapsel ohne sichtbare Beschriftung, sonst ein Feld im Formular. */
 export function Select<T extends string>({ label, value, options, onChange, inline }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; inline?: boolean }) {
   const id = useId();
@@ -132,11 +156,11 @@ export function Select<T extends string>({ label, value, options, onChange, inli
         </Menu.Trigger>
         <Menu.Portal>
           <Menu.Content position="popper" align={inline ? "center" : "start"} sideOffset={8} collisionPadding={12}
-            className={cn("glass z-50 max-h-[min(24rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1.5rem)] origin-[var(--radix-select-content-transform-origin)] overflow-hidden rounded-2xl p-1 text-foreground [--glass-fill:0.86] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
+            className={cn(MENU, "max-h-[min(24rem,var(--radix-select-content-available-height))] origin-[var(--radix-select-content-transform-origin)] overflow-hidden",
               inline ? "min-w-60" : "w-[var(--radix-select-trigger-width)]")}>
             <Menu.Viewport>
               {options.map((o) => (
-                <Menu.Item key={o.value} value={o.value} className="relative flex min-h-11 cursor-pointer select-none items-center rounded-xl py-2 pl-10 pr-3 text-base outline-none data-[highlighted]:bg-foreground/10 data-[state=checked]:font-medium">
+                <Menu.Item key={o.value} value={o.value} className={cn(MENU_ITEM, "pl-10 pr-3 data-[state=checked]:font-medium")}>
                   <Menu.ItemIndicator className="absolute left-3"><Check aria-hidden className="size-4" strokeWidth={2} /></Menu.ItemIndicator>
                   <Menu.ItemText>{o.label}</Menu.ItemText>
                 </Menu.Item>

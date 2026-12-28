@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChevronLeft, ChevronRight, Dumbbell, Plus, Settings as Cog, Trash2 } from "lucide-react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowRight, ChevronLeft, ChevronRight, Copy, Dumbbell, Pencil, Plus, Settings as Cog, Trash2 } from "lucide-react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Card, Meter, Page, Section, Select, TextButton } from "@/components/kit";
+import { RowItem, RowLabel, RowLine, SwipeRow } from "@/components/SwipeRow";
+import { Tween } from "@/components/Tween";
 import { Switch } from "@/components/ui/switch";
 import { NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
@@ -25,6 +27,7 @@ export function DiaryPage() {
   const today = useToday();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const raw = params.get("date");
   const date = isISODate(raw) ? raw : today;
   const settings = useSettings();
@@ -62,6 +65,16 @@ export function DiaryPage() {
     toast(`${MEAL_LABEL[m]} kopiert`, { action: { label: "Rückgängig", onClick: () => void db.entries.bulkDelete(ids) } });
   };
 
+  /** Noch einmal eintragen, von einem anderen Tag aus auf heute. */
+  const repeat = async (e: Entry) => {
+    const ids = await addEntries([toItem(e)], today, e.meal);
+    toast(date === today ? `${e.name} noch einmal eingetragen` : `${e.name} auf heute kopiert`, { action: { label: "Rückgängig", onClick: () => void db.entries.bulkDelete(ids) } });
+  };
+  const move = (e: Entry, meal: Meal) => {
+    void db.entries.update(e.id, { meal });
+    toast(`${e.name} verschoben: ${MEAL_LABEL[meal]}`, { action: { label: "Rückgängig", onClick: () => void db.entries.update(e.id, { meal: e.meal }) } });
+  };
+
   return (
     <Page bar={
       <div className="grid min-h-14 grid-cols-[1fr_auto_1fr] items-center">
@@ -81,19 +94,29 @@ export function DiaryPage() {
         {date !== today && <TextButton className="mx-0 -mr-2 col-start-3 justify-self-end whitespace-nowrap" onClick={() => setDate(today)}>Zu heute</TextButton>}
       </div>
       <Card className="mt-3">
-        <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
-        <DayScale meals={day.kcal} budget={budget} />
+        <Tween id={`kcal ${date}`} values={[left, ...MEALS.map((m) => day.kcal[m])]}>
+          {([rest, ...kcal]) => (
+            <>
+              <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(rest))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {rest >= 0 ? "übrig" : "drüber"}</span></p>
+              <DayScale meals={Object.fromEntries(MEALS.map((m, i) => [m, kcal[i]])) as Record<Meal, number>} budget={budget} />
+            </>
+          )}
+        </Tween>
         <Link to={`/settings?tag=${goal.type}`} className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
           {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{sport > 0 && ` + ${fmt(sport)} Sport`}
         <ChevronRight aria-hidden className="ml-1 size-4" strokeWidth={1.5} />
         </Link>
         {goal.training > 0 && <p className="mb-2 text-sm tabular-nums text-muted-foreground">{goal.base.typed ? "Pausetag" : "Ziel"} {fmt(goal.base.kcal)} + Training {fmt(goal.training)}</p>}
         {unknownKcal > 0 && <p className="mt-1 text-sm">{unknownKcal === 1 ? "Ein Eintrag hat" : `${unknownKcal} Einträge haben`} keine Kalorienangabe und {unknownKcal === 1 ? "fehlt" : "fehlen"} in der Summe</p>}
-        <div className="mt-2 grid gap-3">
-          <Meter label="Kohlenhydrate" value={day.total.total.carbs ?? 0} max={target.carbs} />
-          <Meter label="Eiweiß" value={day.total.total.protein ?? 0} max={target.protein} />
-          <Meter label="Fett" value={day.total.total.fat ?? 0} max={target.fat} />
-        </div>
+        <Tween id={`macros ${date}`} values={[day.total.total.carbs ?? 0, day.total.total.protein ?? 0, day.total.total.fat ?? 0]}>
+          {([carbs, protein, fat]) => (
+            <div className="mt-2 grid gap-3">
+              <Meter label="Kohlenhydrate" value={carbs} max={target.carbs} />
+              <Meter label="Eiweiß" value={protein} max={target.protein} />
+              <Meter label="Fett" value={fat} max={target.fat} />
+            </div>
+          )}
+        </Tween>
         <label className="mt-4 flex min-h-11 items-center justify-between gap-4 border-t pt-3 text-sm"><span>Nicht alles eingetragen<span className="block text-muted-foreground">Der Tag zählt dann nicht im Schnitt</span></span>
           <Switch checked={!!data.day?.incomplete} onCheckedChange={(on) => void setDay(date, { incomplete: on || undefined })} /></label>
       </Card>
@@ -109,12 +132,21 @@ export function DiaryPage() {
           {day.byMeal[m].length > 0 && (
             <ul className="border-t">
               {day.byMeal[m].map((e) => (
-                <li key={e.id} className="border-b last:border-0">
-                  <Link to={`/entry/${e.id}`} className="flex min-h-14 items-center gap-3 rounded-lg py-2">
+                <SwipeRow key={e.id} onCopy={() => void repeat(e)} onDelete={() => removeEntry(e)} menu={
+                  <>
+                    <RowItem onSelect={() => navigate(`/entry/${e.id}`, { state: { under: location } })}><Pencil strokeWidth={1.5} />Menge ändern</RowItem>
+                    <RowItem onSelect={() => void repeat(e)}><Copy strokeWidth={1.5} />{date === today ? "Noch einmal eintragen" : "Auf heute kopieren"}</RowItem>
+                    <RowLine />
+                    <RowLabel>Verschieben nach</RowLabel>
+                    {MEALS.filter((x) => x !== m).map((x) => <RowItem key={x} onSelect={() => move(e, x)}><ArrowRight strokeWidth={1.5} />{MEAL_LABEL[x]}</RowItem>)}
+                    <RowLine />
+                    <RowItem className="text-destructive" onSelect={() => removeEntry(e)}><Trash2 strokeWidth={1.5} />Löschen</RowItem>
+                  </>}>
+                  <Link to={`/entry/${e.id}`} state={{ under: location }} draggable={false} className="flex min-h-14 items-center gap-3 rounded-lg py-2">
                     <span className="min-w-0 flex-1"><span className="block truncate">{e.name}</span><span className="block truncate text-sm text-muted-foreground">{amountText(e)}{e.brand && `, ${e.brand}`}</span></span>
                     <span className="tabular-nums">{e.base.kcal === undefined ? "–" : fmt(nutrientsOf(e).kcal!)}</span>
                   </Link>
-                </li>
+                </SwipeRow>
               ))}
             </ul>
           )}
