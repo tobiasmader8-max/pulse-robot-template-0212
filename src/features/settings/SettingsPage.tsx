@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { useSearchParams } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -9,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { exportJson, importBackup, parseBackup, toCsv, wipe } from "@/lib/backup";
 import { todayISO } from "@/lib/dates";
 import { db, latestWeight, useSettings } from "@/lib/db";
+import { AiCard } from "./AiCard";
 import { GoalCard } from "./GoalCard";
 
 /** In der installierten App gibt es keinen Download, dort hilft das Teilen-Menü. Liefert false bei Abbruch. */
@@ -35,6 +37,12 @@ export default function SettingsPage() {
   const [key, setKey] = useState<string>();
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: string; run: () => Promise<unknown> }>();
   const file = useRef<HTMLInputElement>(null);
+  const ready = !!settings && weight !== undefined;
+  const aiRef = useRef<HTMLDivElement>(null);
+  const [params] = useSearchParams();
+  const toAi = params.has("ki");
+  // Nach dem Hochscrollen der Seite zum KI-Bereich springen.
+  useEffect(() => { if (ready && toAi) requestAnimationFrame(() => aiRef.current?.scrollIntoView()); }, [ready, toAi]);
   if (!settings || weight === undefined) return null;
 
   const backup = async () => {
@@ -54,6 +62,7 @@ export default function SettingsPage() {
   return (
     <Page title="Einstellungen" back="/">
       <Section title="Mein Ziel" className="mt-2"><GoalCard key={JSON.stringify([settings.goal, weight])} goal={settings.goal} weight={weight ?? undefined} /></Section>
+      <div ref={aiRef} className="scroll-mt-4"><Section title="Essen per Foto erkennen"><AiCard ai={settings.ai} /></Section></div>
       <Section title="Sport">
         <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Tagesziel um die verbrannten Kalorien</span></span>
           <Switch checked={settings.addActivity} onCheckedChange={(addActivity) => void db.settings.update("me", { addActivity })} /></label></Card>
@@ -81,7 +90,7 @@ export default function SettingsPage() {
           <p>Produkte: <a className="underline underline-offset-4" href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">Open Food Facts</a>, Datenbank unter der Open Database License, Bilder unter CC BY-SA</p>
           <p>Grundnahrungsmittel: Max Rubner-Institut (2025): <a className="underline underline-offset-4" href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noreferrer">Bundeslebensmittelschlüssel (BLS), Version 4.0</a>, CC BY 4.0, Auswahl der Nährstoffe und Einheiten angepasst</p>
           <p>US-Lebensmittel: U.S. Department of Agriculture, FoodData Central</p>
-          <p>Suchbegriffe und Barcodes gehen an diese Datenbanken. Dein Tagebuch und deine Messwerte werden nicht übertragen.</p>
+          <p>Suchbegriffe und Barcodes gehen an diese Datenbanken. Fotos und die Angabe dazu gehen an den gewählten KI-Anbieter. Dein Tagebuch und deine Messwerte werden nicht übertragen.</p>
           <p>Gestaltung nach „unslop“ von Damir Sokolovsky, CC BY 4.0</p>
         </Card>
       </Section>

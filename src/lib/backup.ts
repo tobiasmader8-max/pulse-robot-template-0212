@@ -51,8 +51,8 @@ export async function exportJson() {
     for (const t of TABLES) out[t] = await db.table(t).toArray();
     return out;
   });
-  // Der USDA-Schlüssel ist ein Zugangsdatum und gehört nicht in eine Datei, die man weitergibt.
-  data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined }));
+  // Schlüssel sind Zugangsdaten und gehören nicht in eine Datei, die man weitergibt.
+  data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined, ai: undefined }));
   return JSON.stringify({ app: "tagwaage", version: 2, exportedAt: new Date().toISOString(), data });
 }
 
@@ -85,12 +85,13 @@ export function parseBackup(text: string) {
 /** Ersetzt alle Daten in einem Schritt; bei einem Fehler bleibt der alte Stand erhalten. */
 export async function importBackup(data: NonNullable<ReturnType<typeof parseBackup>>) {
   await db.transaction("rw", tables(), async () => {
-    const usdaKey = (await db.settings.get("me"))?.usdaKey;
+    const { usdaKey, ai } = (await db.settings.get("me")) ?? {};
     for (const t of TABLES) {
       await db.table(t).clear();
       await db.table(t).bulkPut(data[t] as unknown[]);
     }
     if (usdaKey) await db.settings.update("me", { usdaKey });
+    if (ai) await db.settings.update("me", { ai });
   });
 }
 

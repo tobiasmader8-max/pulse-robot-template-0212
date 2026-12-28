@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
+import type { AiConfig } from "./ai";
 import type { ISODate } from "./dates";
 import { goalFromTargets, type GoalConfig, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
 
@@ -55,6 +56,7 @@ export type Settings = {
   goal: GoalConfig;
   addActivity: boolean;
   usdaKey?: string;
+  ai?: AiConfig;
   createdAt: number;
   lastBackup?: number;
 };

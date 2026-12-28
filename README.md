@@ -32,6 +32,7 @@ Die Kamera funktioniert nur über HTTPS oder `localhost`.
 | Pfad | Inhalt |
 | --- | --- |
 | `src/lib/nutrition.ts` | Nährstoffe, Zielrechnung, Summen, Gewichtstrend |
+| `src/lib/ai.ts` | Essen per Foto schätzen: Gemini, Groq, OpenRouter, OpenAI, Claude mit eigenem Schlüssel |
 | `src/lib/goal.ts` | Ziel speichern, an neues Gewicht anpassen |
 | `src/lib/db.ts` | IndexedDB-Tabellen (Dexie) |
 | `src/lib/sources/` | Open Food Facts, USDA, BLS und die Reihenfolge der Abfrage |
