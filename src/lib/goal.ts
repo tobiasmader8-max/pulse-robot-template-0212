@@ -1,38 +1,41 @@
 import { todayISO } from "./dates";
 import { db, latestWeight, type Settings } from "./db";
-import { DEFAULT_GOAL, targetsFrom, type GoalConfig, type Targets } from "./nutrition";
-
-/** Neues Ziel gilt ab heute; frühere Tage behalten ihres. */
-const saveTargets = (t: Targets) => db.targets.put({ from: todayISO(), ...t });
+import { DAY_TYPES, PRESETS, targetRow, targetsFrom, type DayType, type GoalConfig, type Goals } from "./nutrition";
 
 /** Legt beim ersten Start die Startwerte an. Vorhandene Daten bleiben unberührt. */
 export async function ensureDefaults() {
   void navigator.storage?.persist?.();
   await db.transaction("rw", db.settings, db.targets, async () => {
     if (await db.settings.get("me")) return;
-    const settings: Settings = { id: "me", goal: DEFAULT_GOAL, addActivity: true, createdAt: Date.now() };
+    const settings: Settings = { id: "me", goals: PRESETS, addActivity: false, createdAt: Date.now() };
     await db.settings.put(settings);
-    await saveTargets(targetsFrom(DEFAULT_GOAL)!);
+    await db.targets.put(targetRow(todayISO(), PRESETS)!);
   });
 }
 
-/** Speichert Ziel und, falls geändert, das heutige Gewicht. */
-export async function saveGoal(goal: GoalConfig, kg?: number) {
+/** Rechnet alle Tagesarten neu. Gilt ab heute; frühere Tage behalten ihr Ziel. */
+export async function writeTargets(goals: Goals) {
+  const last = await db.targets.orderBy("from").last();
+  const row = targetRow(todayISO(), goals, await latestWeight(), last && (last.types ?? { rest: last, light: last, climb: last, double: last }));
+  if (!row) throw new Error("Ziel nicht berechenbar");
+  if (JSON.stringify(row.types) !== JSON.stringify(last?.types)) await db.targets.put(row);
+}
+
+/** Speichert das Ziel einer Tagesart und, falls geändert, das heutige Gewicht. */
+export async function saveGoal(type: DayType, goal: GoalConfig, kg?: number) {
   await db.transaction("rw", db.settings, db.targets, db.measurements, async () => {
     if (kg !== undefined && kg !== (await latestWeight()))
       await db.measurements.put({ ...(await db.measurements.get(todayISO())), date: todayISO(), weight: kg });
-    const targets = targetsFrom(goal, kg ?? (await latestWeight()));
-    if (!targets) throw new Error("Ziel nicht berechenbar");
-    await db.settings.update("me", { goal });
-    await saveTargets(targets);
+    const settings = await db.settings.get("me");
+    if (!settings || !targetsFrom(goal, kg ?? (await latestWeight()))) throw new Error("Ziel nicht berechenbar");
+    const goals = { ...settings.goals, [type]: goal };
+    await db.settings.update("me", { goals });
+    await writeTargets(goals);
   });
 }
 
 /** Nach einer Messung: Eiweiß pro kg an das neueste Gewicht anpassen. */
 export async function refreshTargets() {
-  const goal = (await db.settings.get("me"))?.goal;
-  if (goal?.mode !== "kg") return;
-  const targets = targetsFrom(goal, await latestWeight());
-  const current = await db.targets.orderBy("from").last();
-  if (targets && targets.protein !== current?.protein) await saveTargets(targets);
+  const goals = (await db.settings.get("me"))?.goals;
+  if (goals && DAY_TYPES.some((t) => goals[t].mode === "kg")) await writeTargets(goals);
 }

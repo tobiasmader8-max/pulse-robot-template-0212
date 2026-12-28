@@ -1,8 +1,8 @@
 import Dexie, { type EntityTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { AiConfig } from "./ai";
-import type { ISODate } from "./dates";
-import { goalFromTargets, type GoalConfig, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
+import { todayISO, type ISODate } from "./dates";
+import { goalFromTargets, PRESETS, targetRow, type DayType, type Goals, type Nutrients, type Portioned, type TargetRow } from "./nutrition";
 
 export type SourceId = "own" | "off" | "usda" | "bls";
 export const SOURCE_LABEL: Record<SourceId, string> = {
@@ -51,10 +51,15 @@ export type Activity = { id: string; date: ISODate; name: string; minutes?: numb
 export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
 export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
+/** Gewählte Tagesart. Ohne Eintrag gilt der Pausetag. */
+export type Day = { date: ISODate; type: DayType };
 export type Settings = {
   id: "me";
-  goal: GoalConfig;
+  goals: Goals;
+  /** Erhöht eingetragener Sport das Ziel der Tagesart? */
   addActivity: boolean;
+  /** Dieselbe Einstellung für Tage vor den Tagesarten, damit deren Budget gleich bleibt. */
+  addActivityBefore?: boolean;
   usdaKey?: string;
   ai?: AiConfig;
   createdAt: number;
@@ -69,6 +74,7 @@ export const db = new Dexie("tagwaage") as Dexie & {
   measurements: EntityTable<Measurement, "date">;
   targets: EntityTable<TargetRow, "from">;
   settings: EntityTable<Settings, "id">;
+  days: EntityTable<Day, "date">;
 };
 db.version(1).stores({
   foods: "id, barcode, lastUsed, favorite, source",
@@ -91,6 +97,17 @@ db.version(2).upgrade(async (tx) => {
   await tx.table("foods").toCollection().modify((f) => {
     for (const k of ["nutriScore", "nova", "allergens", "traces", "additives", "ingredients"]) delete f[k];
   });
+});
+
+// Version 3: ein Ziel je Tagesart. Frühere Tage behalten ihr bisheriges Ziel.
+db.version(3).stores({ days: "date" }).upgrade(async (tx) => {
+  const had = await tx.table("settings").toCollection().modify((s) => {
+    s.goals = PRESETS;
+    s.addActivityBefore = s.addActivity;
+    s.addActivity = false;
+    delete s.goal;
+  });
+  if (had) await tx.table<TargetRow>("targets").put(targetRow(todayISO(), PRESETS)!);
 });
 
 /** crypto.randomUUID gibt es nur über HTTPS; der Ersatz hält lokale Tests im WLAN am Laufen. */
@@ -133,6 +150,7 @@ export async function addEntries(items: Item[], date: ISODate, meal: Meal) {
 
 /** undefined = lädt noch, null = noch keine Startwerte */
 export const useSettings = () => useLiveQuery(async () => (await db.settings.get("me")) ?? null);
+export const countsSport = (s: Settings, typed: boolean) => (typed ? s.addActivity : (s.addActivityBefore ?? s.addActivity));
 export const useTargets = () => useLiveQuery(() => db.targets.orderBy("from").toArray());
 export const latestWeight = async () =>
   (await db.measurements.orderBy("date").reverse().filter((m) => m.weight !== undefined).first())?.weight;

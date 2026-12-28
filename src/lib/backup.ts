@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { isISODate } from "./dates";
 import { db, BODY_KEYS, MEALS, MEAL_LABEL, type Entry } from "./db";
-import { goalFromTargets, MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf } from "./nutrition";
+import { writeTargets } from "./goal";
+import { DAY_TYPES, DEFAULT_GOAL, goalFromTargets, MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf, sameGoals, type DayType, type GoalConfig } from "./nutrition";
 
 const pos = z.number().finite().nonnegative();
 const date = z.string().refine(isISODate);
@@ -10,9 +11,15 @@ const item = {
   name: z.string(), brand: z.string().optional(), unit: z.enum(["g", "ml", "portion", "quick"]),
   foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(),
 };
+const target = z.object({ kcal: z.number().positive(), protein: pos, carbs: pos, fat: pos });
+const goal = z.object({
+  kcal: z.number().positive(), mode: z.enum(["grams", "kg", "percent"]), proteinPerKg: pos, carbShare: pos.max(100),
+  grams: z.object({ protein: pos, fat: pos }), pct: z.object({ protein: pos, carbs: pos, fat: pos }),
+});
+const perType = <T extends z.ZodTypeAny>(x: T) => z.object({ rest: x, light: x, climb: x, double: x } satisfies Record<DayType, T>);
 const schema = z.object({
   app: z.literal("tagwaage"),
-  version: z.literal(2),
+  version: z.literal(3),
   data: z.object({
     foods: z.array(z.object({
       id: z.string(), source: z.enum(["own", "off", "usda", "bls"]), name: z.string(), brand: z.string().optional(),
@@ -30,19 +37,17 @@ const schema = z.object({
     measurements: z.array(z.object({
       date, weight: pos.optional(), ...Object.fromEntries(BODY_KEYS.map((k) => [k, pos.optional()])),
     })),
-    targets: z.array(z.object({ from: date, kcal: z.number().positive(), protein: pos, carbs: pos, fat: pos })).min(1),
+    targets: z.array(target.extend({ from: date, types: perType(target).optional() })).min(1),
+    days: z.array(z.object({ date, type: z.enum(DAY_TYPES) })),
     settings: z.array(z.object({
       id: z.literal("me"),
-      goal: z.object({
-        kcal: z.number().positive(), mode: z.enum(["kg", "percent"]), proteinPerKg: pos, carbShare: pos.max(100),
-        pct: z.object({ protein: pos, carbs: pos, fat: pos }),
-      }),
-      addActivity: z.boolean(), createdAt: pos, lastBackup: pos.optional(),
+      goals: perType(goal),
+      addActivity: z.boolean(), addActivityBefore: z.boolean().optional(), createdAt: pos, lastBackup: pos.optional(),
     })).length(1),
   }),
 });
 
-const TABLES = ["foods", "entries", "recipes", "activities", "measurements", "targets", "settings"] as const;
+const TABLES = ["foods", "entries", "recipes", "activities", "measurements", "targets", "settings", "days"] as const;
 const tables = () => TABLES.map((t) => db.table(t));
 
 export async function exportJson() {
@@ -53,22 +58,26 @@ export async function exportJson() {
   });
   // Schlüssel sind Zugangsdaten und gehören nicht in eine Datei, die man weitergibt.
   data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined, ai: undefined }));
-  return JSON.stringify({ app: "tagwaage", version: 2, exportedAt: new Date().toISOString(), data });
+  return JSON.stringify({ app: "tagwaage", version: 3, exportedAt: new Date().toISOString(), data });
 }
 
-/** Backups der ersten Version enthielten ein Profil statt eines Ziels. */
+/** Ältere Backups: Version 1 mit Profil statt Ziel, Version 2 mit einem Ziel für alle Tage. */
 function upgrade(raw: unknown) {
   const old = z.object({
-    app: z.literal("tagwaage"), version: z.literal(1),
+    app: z.literal("tagwaage"), version: z.union([z.literal(1), z.literal(2)]),
     data: z.object({
-      targets: z.array(z.object({ from: date, kcal: pos, protein: pos, carbs: pos, fat: pos })),
-      settings: z.array(z.object({}).passthrough()),
+      targets: z.array(target.extend({ from: date })),
+      settings: z.array(z.object({ goal: goal.partial({ grams: true }).optional(), addActivity: z.boolean() }).passthrough()),
     }).passthrough(),
   }).safeParse(raw);
   if (!old.success) return raw;
   const { data, app } = old.data;
   const last = [...data.targets].sort((a, b) => a.from.localeCompare(b.from)).pop();
-  return { app, version: 2, data: { ...data, settings: data.settings.map((s) => ({ ...s, goal: goalFromTargets(last) })) } };
+  const settings = data.settings.map((s) => {
+    const g: GoalConfig = s.goal ? { ...DEFAULT_GOAL, ...s.goal } : goalFromTargets(last);
+    return { ...s, goals: sameGoals(g), addActivity: false, addActivityBefore: s.addActivity };
+  });
+  return { app, version: 3, data: { ...data, days: [], settings } };
 }
 
 export function parseBackup(text: string) {
@@ -92,6 +101,9 @@ export async function importBackup(data: NonNullable<ReturnType<typeof parseBack
     }
     if (usdaKey) await db.settings.update("me", { usdaKey });
     if (ai) await db.settings.update("me", { ai });
+    // Ältere Backups kennen keine Tagesarten: ab heute anlegen.
+    const goals = data.settings[0]?.goals;
+    if (goals && !data.targets.some((t) => t.types)) await writeTargets(goals);
   });
 }
 

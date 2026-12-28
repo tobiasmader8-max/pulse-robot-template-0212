@@ -61,10 +61,10 @@ export default function SettingsPage() {
   };
   return (
     <Page title="Einstellungen" back="/">
-      <Section title="Mein Ziel" className="mt-2"><GoalCard key={JSON.stringify([settings.goal, weight])} goal={settings.goal} weight={weight ?? undefined} /></Section>
+      <Section title="Mein Ziel" className="mt-2"><GoalCard goals={settings.goals} weight={weight ?? undefined} initial={params.get("tag")} /></Section>
       <div ref={aiRef} className="scroll-mt-4"><Section title="Essen per Foto erkennen"><AiCard ai={settings.ai} /></Section></div>
       <Section title="Sport">
-        <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Tagesziel um die verbrannten Kalorien</span></span>
+        <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Ziel der Tagesart um eingetragenen Sport</span></span>
           <Switch checked={settings.addActivity} onCheckedChange={(addActivity) => void db.settings.update("me", { addActivity })} /></label></Card>
       </Section>
       <Section title="Darstellung"><Choice label="Farben" value={theme} onChange={setTheme} options={[{ value: "system", label: "Wie iPhone" }, { value: "light", label: "Hell" }, { value: "dark", label: "Dunkel" }]} /></Section>

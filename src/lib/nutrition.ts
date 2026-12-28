@@ -68,21 +68,26 @@ export const KCAL_PER_G = { protein: 4, carbs: 4, fat: 9 } as const;
 
 export type GoalConfig = {
   kcal: number;
-  /** kg: Eiweiß nach Körpergewicht, Rest nach carbShare. percent: alle drei nach pct. */
-  mode: "kg" | "percent";
+  /** grams: Eiweiß und Fett fest, Kohlenhydrate füllen auf. kg: Eiweiß nach Körpergewicht, Rest nach carbShare. percent: alle drei nach pct. */
+  mode: "grams" | "kg" | "percent";
+  grams: { protein: number; fat: number };
   proteinPerKg: number;
   /** Anteil der Kohlenhydrate an den Kalorien, die nach dem Eiweiß übrig sind; der Rest ist Fett. In Prozent. */
   carbShare: number;
   /** Prozent der Gesamtkalorien, zusammen 100 */
   pct: { protein: number; carbs: number; fat: number };
 };
-export const DEFAULT_GOAL: GoalConfig = { kcal: 2000, mode: "percent", proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
+export const DEFAULT_GOAL: GoalConfig = { kcal: 2000, mode: "percent", grams: { protein: 120, fat: 85 }, proteinPerKg: 2, carbShare: 60, pct: { protein: 30, carbs: 40, fat: 30 } };
 
-/** Tagesmengen in Gramm, oder undefined, wenn das Gewicht fehlt oder das Eiweiß allein das Ziel übersteigt. */
+/** Tagesmengen in Gramm, oder undefined, wenn das Gewicht fehlt oder die festen Mengen das Ziel übersteigen. */
 export function targetsFrom(goal: GoalConfig, kg?: number): Targets | undefined {
   const { kcal, pct } = goal;
   let share = { protein: (kcal * pct.protein) / 100, carbs: (kcal * pct.carbs) / 100, fat: (kcal * pct.fat) / 100 };
-  if (goal.mode === "kg") {
+  if (goal.mode === "grams") {
+    const protein = goal.grams.protein * KCAL_PER_G.protein, fat = goal.grams.fat * KCAL_PER_G.fat;
+    share = { protein, fat, carbs: kcal - protein - fat };
+    if (share.carbs < 0) return undefined;
+  } else if (goal.mode === "kg") {
     if (!kg) return undefined;
     const protein = goal.proteinPerKg * kg * KCAL_PER_G.protein;
     const rest = kcal - protein;
@@ -97,6 +102,27 @@ export function targetsFrom(goal: GoalConfig, kg?: number): Targets | undefined 
   };
 }
 
+export const DAY_TYPES = ["rest", "light", "climb", "double"] as const;
+export type DayType = (typeof DAY_TYPES)[number];
+export const DAY_LABEL: Record<DayType, string> = { rest: "Pausetag", light: "Leichter Tag oder Zone 2", climb: "Klettertraining 1x", double: "Doppeltraining" };
+export const DAY_SHORT: Record<DayType, string> = { rest: "Pause", light: "Leicht", climb: "Klettern", double: "Doppelt" };
+export type Goals = Record<DayType, GoalConfig>;
+/** Startwerte: 120 g Eiweiß und 85 g Fett, dazu 300, 330, 365 und 435 g Kohlenhydrate. */
+const preset = (kcal: number): GoalConfig => ({ ...DEFAULT_GOAL, mode: "grams", kcal });
+export const PRESETS: Goals = { rest: preset(2445), light: preset(2565), climb: preset(2705), double: preset(2985) };
+export const sameGoals = (g: GoalConfig): Goals => ({ rest: g, light: g, climb: g, double: g });
+
+/** Ziele aller Tagesarten ab einem Datum. Ist eine gerade nicht berechenbar, bleibt ihr alter Wert. */
+export function targetRow(from: ISODate, goals: Goals, kg?: number, old?: Record<DayType, Targets>): TargetRow | undefined {
+  const types: Partial<Record<DayType, Targets>> = {};
+  for (const t of DAY_TYPES) {
+    const x = targetsFrom(goals[t], kg) ?? old?.[t];
+    if (!x) return undefined;
+    types[t] = { kcal: x.kcal, protein: x.protein, carbs: x.carbs, fat: x.fat };
+  }
+  return { from, ...types.rest!, types: types as Record<DayType, Targets> };
+}
+
 /** Übernimmt ein Ziel aus Version 1, das nur aus Kalorien und Gramm bestand. */
 export function goalFromTargets(t?: Targets): GoalConfig {
   const energy = t ? t.protein * 4 + t.carbs * 4 + t.fat * 9 : 0;
@@ -106,10 +132,12 @@ export function goalFromTargets(t?: Targets): GoalConfig {
   return { ...DEFAULT_GOAL, kcal: t.kcal, pct: { protein, fat, carbs: 100 - protein - fat } };
 }
 
-export type TargetRow = Targets & { from: ISODate };
-/** Ziel, das an diesem Tag galt. rows aufsteigend nach from. */
-export function targetFor(rows: TargetRow[], date: ISODate): TargetRow | undefined {
-  return [...rows].reverse().find((r) => r.from <= date) ?? rows[0];
+/** types fehlt bei Tagen vor der Einführung der Tagesarten; dann gilt ein Ziel für alle. */
+export type TargetRow = Targets & { from: ISODate; types?: Record<DayType, Targets> };
+/** Ziel, das an diesem Tag galt, ohne gewählte Tagesart das für den Pausetag. rows aufsteigend nach from. */
+export function targetFor(rows: TargetRow[], date: ISODate, type: DayType = "rest"): (Targets & { typed: boolean }) | undefined {
+  const row = [...rows].reverse().find((r) => r.from <= date) ?? rows[0];
+  return row && { ...(row.types?.[type] ?? row), typed: !!row.types };
 }
 
 /** Netto-Verbrauch: der Ruheanteil (1 MET) steckt schon im Tagesbedarf. */
