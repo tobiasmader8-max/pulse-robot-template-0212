@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 const MS = 280;
 /** Am linken Rand gehört die Geste dem iPhone (Zurück), im Diagramm wählt der Finger Werte, offene Fenster bleiben stehen. */
 const EDGE = 24;
-const BLOCKED = "[role=dialog],[role=alertdialog],[role=listbox]";
+const BLOCKED = "[role=dialog],[role=alertdialog],[role=listbox],[role=menu]";
 
 /**
  * Wischen zwischen den Tabs. Die Nachbarseite liegt während der Geste neben der aktuellen und folgt dem Finger.
@@ -37,7 +37,6 @@ export function useTabSwipe(tabs: readonly string[], pathname: string) {
 
   useLayoutEffect(() => {
     reset();
-    window.scrollTo(0, 0);
   }, [pathname, reset]);
   // Die Nachbarseite erscheint erst nach dem ersten Stück der Geste und muss dann schon mitgewandert sein.
   useLayoutEffect(() => { if (peek) place(shift.current); }, [peek, place]);
@@ -51,7 +50,7 @@ export function useTabSwipe(tabs: readonly string[], pathname: string) {
       from = undefined;
       moving = false;
       const t = e.touches[0], el = e.target as Element;
-      if (timer.current || e.touches.length !== 1 || t.clientX < EDGE || el.closest("nav,svg[tabindex],[data-sonner-toaster]") || document.querySelector(BLOCKED)) return;
+      if (timer.current || e.touches.length !== 1 || t.clientX < EDGE || el.closest("nav,svg[tabindex],[data-swipe-row],[data-sonner-toaster]") || document.querySelector(BLOCKED)) return;
       from = { x: t.clientX, y: t.clientY };
       last = { x: t.clientX, t: e.timeStamp };
       speed = 0;

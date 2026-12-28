@@ -32,7 +32,7 @@ export function DayScale({ meals, budget }: { meals: Record<Meal, number>; budge
       ))}
       <line x1={x(budget)} x2={x(budget)} y1={12} y2={60} className="stroke-foreground" strokeWidth={1.5} strokeDasharray="4 3" />
       <text x={x(budget)} y={8} textAnchor={x(budget) > W - 24 ? "end" : "middle"} className="fill-foreground text-[12px]">Ziel</text>
-      <g className="fill-needle transition-transform duration-500" style={{ transform: `translateX(${needle}px)` }}>
+      <g className="fill-needle" style={{ transform: `translateX(${needle}px)` }}>
         <rect x={-1.25} y={12} width={2.5} height={50} rx={1} />
         <path d="M-6 6h12l-6 8z" />
       </g>

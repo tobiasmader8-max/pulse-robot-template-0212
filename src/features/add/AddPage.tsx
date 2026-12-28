@@ -24,7 +24,7 @@ export function useSlot() {
   const m = params.get("meal"), d = params.get("date");
   const meal: Meal = isMeal(m) ? m : byTime;
   const date = isISODate(d) ? d : today;
-  const setMeal = (next: Meal) => setParams((p) => { p.set("meal", next); return p; }, { replace: true, state: { visit } });
+  const setMeal = (next: Meal) => setParams((p) => { p.set("meal", next); return p; }, { replace: true, state: { ...location.state, visit } });
   const setScan = (scan: string) => setParams((p) => { p.set("scan", scan); return p; }, { replace: true, state: { visit } });
   return { visit, meal, date, today, setMeal, setScan, query: `meal=${meal}&date=${date}`, home: date === today ? "/" : `/?date=${date}` };
 }
@@ -71,6 +71,7 @@ export function AddPage() {
   const slot = useSlot();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const scan = params.get("scan"), paste = params.has("paste"), quick = params.has("quick");
   const addItems = async (items: Item[]) => {
     await addEntries(items, slot.date, slot.meal);
@@ -83,7 +84,7 @@ export function AddPage() {
       {scan && <div className="mb-3"><Choice wide hideLabel label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Essen" }]} /></div>}
       {scan === "food" ? <PhotoFood key={slot.visit} onAdd={addItems} /> : paste ? <PasteFood key={slot.visit} onAdd={addItems} />
         : quick ? <QuickAdd key={slot.visit} onAdd={(name, base) => addItems([{ name, base, baseAmount: 1, amount: 1, unit: "quick" }])} />
-        : <FoodPicker startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)}
+        : <FoodPicker key={slot.visit} startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} usual={{ meal: slot.meal, query: `?${slot.query}` }} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`, { state: { under: location } })}
             recipes={(term) => <Recipes term={term} query={`?${slot.query}`} />}
             tools={<div className="mt-3 grid grid-cols-3 gap-2">
               {([["scan=food", "Fotografieren", Camera], ["paste=1", "Text einfügen", ClipboardPaste], ["quick=1", "Nur Kalorien", Calculator]] as const).map(([to, label, Icon]) => (

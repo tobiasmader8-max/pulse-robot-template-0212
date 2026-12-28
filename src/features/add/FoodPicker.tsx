@@ -1,4 +1,4 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, ScanBarcode, Search } from "lucide-react";
@@ -6,13 +6,16 @@ import { Choice, Hint, NoticeEmpty, Section, TextButton } from "@/components/kit
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OwnFoodForm } from "@/features/product/OwnFoodForm";
-import { db, saveFood, SOURCE_LABEL, useSettings, type Food } from "@/lib/db";
+import { RecipeRow } from "@/features/recipes/RecipesPage";
+import { addDays, useToday } from "@/lib/dates";
+import { db, saveFood, SOURCE_LABEL, useSettings, type Food, type Meal } from "@/lib/db";
 import { fmt } from "@/lib/nutrition";
 import { lookupBarcode, rankFoods, refreshOff, type Lookup } from "@/lib/sources";
 import { blsAll } from "@/lib/sources/bls";
 import { errorText } from "@/lib/sources/http";
 import { offSearch } from "@/lib/sources/off";
 import { usdaSearch } from "@/lib/sources/usda";
+import { USUAL_DAYS, usualFor } from "@/lib/usual";
 
 const Scanner = lazy(() => import("@/features/scanner/Scanner"));
 
@@ -52,12 +55,19 @@ const EMPTY: Record<Exclude<Tab, "recipes">, [string, string]> = {
   own: ["Noch keine eigenen Lebensmittel", "Lege an, was in keiner Datenbank steht"],
 };
 
+const FOR_MEAL: Record<Meal, string> = { breakfast: "Zum Frühstück", lunch: "Zum Mittagessen", dinner: "Zum Abendessen", snack: "Als Snack" };
+/** Suchtext und Reiter je Besuch, damit Zurück die Liste so zeigt, wie sie war. „default“ heißt: direkt über die Adresse geöffnet. */
+const drafts = new Map<string, { q: string; tab: Tab }>();
+
 /** Suchen, scannen oder anlegen. Das gewählte Lebensmittel ist beim Aufruf von onPick bereits gespeichert. */
-export function FoodPicker({ onPick, startScan = false, focusSearch = false, scanKey, tools, recipes }: { onPick: (f: Food) => void; /** Weitere Wege, unter der Suche */ tools?: ReactNode; recipes?: (term: string) => ReactNode; startScan?: boolean; focusSearch?: boolean; scanKey?: string }) {
+export function FoodPicker({ onPick, startScan = false, focusSearch = false, scanKey, usual, tools, recipes }: { /** Stellt nach oben, was sonst in dieser Mahlzeit steht. query: Tag und Mahlzeit für Rezepte */ usual?: { meal: Meal; query: string }; onPick: (f: Food) => void; /** Weitere Wege, unter der Suche */ tools?: ReactNode; recipes?: (term: string) => ReactNode; startScan?: boolean; focusSearch?: boolean; scanKey?: string }) {
   const settings = useSettings();
   const [view, setView] = useState<"list" | "scan" | "create">(startScan ? "scan" : "list");
-  const [q, setQ] = useState("");
-  const [tab, setTab] = useState<Tab>("recent");
+  const [q, setQ] = useState(() => drafts.get(scanKey ?? "")?.q ?? "");
+  const [tab, setTab] = useState<Tab>(() => drafts.get(scanKey ?? "")?.tab ?? "recent");
+  useEffect(() => { if (scanKey && scanKey !== "default") drafts.set(scanKey, { q, tab }); }, [scanKey, q, tab]);
+  const today = useToday();
+  const meal = usual?.meal;
   const [busy, setBusy] = useState(false);
   const [missing, setMissing] = useState<{ code: string; failed: Extract<Lookup, { status: "missing" }>["failed"] }>();
   // Antwortet eine Datenbank erst nach dem Verlassen der Seite, darf sie nicht mehr navigieren.
@@ -90,12 +100,22 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
   const term = useDeferredValue(q.trim());
   const remote = useDebounced(q.trim(), 700);
   const enabled = remote.length >= 3 && remote === q.trim();
+  const suggested = useLiveQuery(async () => {
+    if (!meal) return [];
+    const ids = usualFor(await db.entries.where("date").between(addDays(today, -USUAL_DAYS), today, true, true).toArray(), meal, today);
+    const found = await Promise.all(ids.map(async (id) => ({ id, food: await db.foods.get(id), recipe: await db.recipes.get(id) })));
+    return found.filter((f) => f.food || f.recipe);
+  }, [meal, today]);
+  const often = useMemo(() => suggested && new Set(suggested.map((s) => s.id)), [suggested]);
   const local = useLiveQuery(async () => {
-    if (term) return rankFoods(await db.foods.toArray(), term, 8);
+    if (term) {
+      const hits = rankFoods(await db.foods.toArray(), term, 30);
+      return [...hits.filter((f) => often?.has(f.id)), ...hits.filter((f) => !often?.has(f.id))].slice(0, 8);
+    }
     if (tab === "recent") return db.foods.orderBy("lastUsed").reverse().limit(30).toArray();
     if (tab === "favorite") return db.foods.where("favorite").equals(1).sortBy("name");
     return db.foods.where("source").equals("own").sortBy("name");
-  }, [term, tab]);
+  }, [term, tab, often]);
   const bls = useQuery({ queryKey: ["bls"], queryFn: blsAll, staleTime: Infinity });
   const off = useQuery({ queryKey: ["off", remote], enabled, queryFn: ({ signal }) => offSearch(remote, signal) });
   const usda = useQuery({ queryKey: ["usda", usdaFor], enabled: !!usdaFor && usdaFor === q.trim(), queryFn: ({ signal }) => usdaSearch(usdaFor!, settings?.usdaKey, signal) });
@@ -138,6 +158,8 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
       </div>
     );
 
+  const top = suggested?.slice(0, 6) ?? [], topIds = new Set(top.map((s) => s.id));
+  const rest = local?.filter((f) => !topIds.has(f.id));
   const localIds = new Set(local?.map((f) => f.id));
   const basics = term.length >= 2 ? rankFoods(bls.data ?? [], term, 8).filter((f) => !localIds.has(f.id)) : [];
   const products = off.data?.filter((f) => !localIds.has(f.id));
@@ -155,7 +177,14 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
         <>
           {tools}
           <div className="mb-3 mt-6"><Choice<Tab> wide hideLabel label="Schnellauswahl" value={tab} onChange={setTab} options={[{ value: "recent", label: "Zuletzt" }, { value: "favorite", label: "Favoriten" }, { value: "own", label: "Eigene" }, ...(recipes ? [{ value: "recipes" as const, label: "Rezepte" }] : [])]} /></div>
-          {tab === "recipes" ? recipes?.("") : local && (local.length ? <List foods={local} onPick={onPick} /> : <NoticeEmpty title={EMPTY[tab][0]}>{EMPTY[tab][1]}</NoticeEmpty>)}
+          {tab === "recent" && usual && top.length > 0 && suggested && rest ? (
+            <>
+              <Section title={FOR_MEAL[usual.meal]} className="mt-4">
+                <ul className="rounded-2xl border bg-card px-4">{top.map((s) => s.food ? <FoodRow key={s.id} food={s.food} onPick={onPick} /> : <RecipeRow key={s.id} recipe={s.recipe!} query={usual.query} />)}</ul>
+              </Section>
+              {rest.length > 0 && <Section title="Sonst zuletzt"><List foods={rest} onPick={onPick} /></Section>}
+            </>
+          ) : tab === "recipes" ? recipes?.("") : suggested && local && (local.length ? <List foods={local} onPick={onPick} /> : <NoticeEmpty title={EMPTY[tab][0]}>{EMPTY[tab][1]}</NoticeEmpty>)}
         </>
       ) : (
         <>

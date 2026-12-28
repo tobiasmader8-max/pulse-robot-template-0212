@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Star } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Card, Choice, Hint, NoticeEmpty, NumField, Page, Section, TextButton, Total } from "@/components/kit";
+import { useSheet } from "@/components/sheet";
 import { NutritionTable } from "@/components/NutritionTable";
 import { Button } from "@/components/ui/button";
 import { MealChoice, useSlot } from "@/features/add/AddPage";
@@ -41,6 +42,7 @@ export function FoodPage() {
 
 function FoodView({ food }: { food: Food }) {
   const slot = useSlot();
+  const { search, state } = useLocation();
   const navigate = useNavigate();
   const [amount, setAmount] = useState<number | undefined>(food.lastAmount ?? food.servings[0]?.amount ?? 100);
   const [saving, setSaving] = useState(false);
@@ -71,7 +73,7 @@ function FoodView({ food }: { food: Food }) {
         <NutritionTable base={food.per100} baseLabel={`je 100 ${food.basis}`} factor={ok ? amount / 100 : undefined} amountLabel={ok ? `${fmt(amount, 1)} ${food.basis}` : undefined} />
         <p className="mt-3 text-sm text-muted-foreground">Quelle: {food.source === "off" ? <a className="underline underline-offset-4" target="_blank" rel="noreferrer" href={`https://world.openfoodfacts.org/product/${food.barcode}`}>Open Food Facts</a> : SOURCE_LABEL[food.source]}</p>
       </Section>
-      <Link to={`/own/${encodeURIComponent(food.id)}`} className="inline-flex min-h-11 items-center text-sm font-medium text-needle">{food.source === "own" ? "Bearbeiten" : "Werte stimmen nicht? Korrigieren"}</Link>
+      <Link to={`/own/${encodeURIComponent(food.id)}${search}`} replace state={state} className="inline-flex min-h-11 items-center text-sm font-medium text-needle">{food.source === "own" ? "Bearbeiten" : "Werte stimmen nicht? Korrigieren"}</Link>
     </Page>
   );
 }
@@ -82,32 +84,35 @@ export function EntryPage() {
     const entry = await db.entries.get(id);
     return entry ? { entry, food: entry.foodId ? await db.foods.get(entry.foodId) : undefined } : null;
   }, [id]);
+  // Nach dem Löschen bleibt der Eintrag stehen, bis das Fenster zu ist.
+  const last = useRef(data);
+  if (data) last.current = data;
+  const shown = data ?? last.current;
+  if (shown) return <EntryView key={id} {...shown} />;
   if (data === undefined) return null;
-  if (data === null) return <Page title="Nicht gefunden" back="/"><NoticeEmpty title="Diesen Eintrag gibt es nicht mehr" /></Page>;
-  return <EntryView key={id} {...data} />;
+  return <Page title="Nicht gefunden" back="/"><NoticeEmpty title="Diesen Eintrag gibt es nicht mehr" /></Page>;
 }
 
 function EntryView({ entry, food }: { entry: Entry; food?: Food }) {
-  const navigate = useNavigate();
+  const sheet = useSheet();
   const [amount, setAmount] = useState<number | undefined>(entry.amount);
   const [meal, setMeal] = useState(entry.meal);
   const ok = validAmount(amount);
   const unit = entry.unit === "portion" ? "Portionen" : entry.unit === "quick" ? "×" : entry.unit;
-  const home = `/?date=${entry.date}`;
   return (
-    <Page title={entry.name} subtitle={entry.brand} back={home}>
+    <Page title={entry.name} subtitle={entry.brand}>
       <Card className="grid gap-4">
         <Total kcal={ok ? nutrientsOf({ ...entry, amount }).kcal : undefined} />
         {entry.unit === "g" || entry.unit === "ml"
           ? <AmountInput basis={entry.unit} servings={food?.servings ?? []} value={amount} onValue={setAmount} />
           : <NumField label="Menge" suffix={unit} value={amount} onValue={setAmount} />}
         <MealChoice value={meal} onChange={setMeal} />
-        <Button className="h-12 text-base" disabled={!ok} onClick={async () => { await db.entries.update(entry.id, { amount, meal }); navigate(home); }}>Speichern</Button>
+        <Button className="h-12 text-base" disabled={!ok} onClick={async () => { await db.entries.update(entry.id, { amount, meal }); sheet?.close(); }}>Speichern</Button>
       </Card>
       <Section title="Nährwerte">
         <NutritionTable base={entry.base} baseLabel={entry.unit === "portion" ? "je Portion" : entry.unit === "quick" ? "je Eintrag" : `je 100 ${entry.unit}`} factor={ok ? amount / entry.baseAmount : undefined} amountLabel="deine Menge" />
       </Section>
-      <TextButton className="mt-2 text-destructive" onClick={() => { removeEntry(entry); navigate(home); }}>Eintrag löschen</TextButton>
+      <TextButton className="mt-2 text-destructive" onClick={() => { removeEntry(entry); sheet?.close(); }}>Eintrag löschen</TextButton>
     </Page>
   );
 }
