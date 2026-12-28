@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { exportJson, parseBackup } from "@/lib/backup";
 import { db, type Activity, type Settings } from "@/lib/db";
-import { activeKcal, readTrainings } from "@/lib/fit";
+import { activeKcal, fileFromText, readTrainings } from "@/lib/fit";
 import { dayGoal, ensureDefaults } from "@/lib/goal";
 import { PRESETS, targetRow } from "@/lib/nutrition";
 
@@ -26,6 +26,11 @@ describe("FIT-Dateien", () => {
     // Je 60 Minuten und 567 kcal: 500 ohne Ruheverbrauch bei 67 kg
     expect((await readTrainings(file(MIX))).map((t) => [t.name, activeKcal(t, 67)])).toEqual([
       ["Krafttraining", 200], ["Freistil", 200], ["Freistil", 200], ["Schwimmen", 500], ["Bouldern", 500], ["Krafttraining", 200]]);
+  });
+  it("liest Base64-Text mit Zeilenumbrüchen, wie ihn Kurzbefehle erzeugen", async () => {
+    for (const f of [CLIMB, ZIP])
+      expect((await readTrainings(fileFromText(`${f.replace(/.{76}/g, "$&\r\n")}\n`)!))[0].name).toBe("Bouldern");
+    for (const t of ["", "Eine Pizza hat 1.050 kcal", "2026-12-28-klettern.fit", "https://example.com/abcdefghijkl"]) expect(fileFromText(t)).toBeUndefined();
   });
   it("lehnt fremde und abgeschnittene Dateien ab", async () => {
     await expect(readTrainings(new Blob(["Hallo, das ist keine FIT-Datei"]))).rejects.toThrow();

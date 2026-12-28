@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CookingPot, Plus, ScanBarcode, Search } from "lucide-react";
+import { Camera, CookingPot, Plus, ScanBarcode, Search } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { isISODate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -24,9 +24,10 @@ export function QuickMenu() {
   // Wer im Tagebuch einen anderen Tag ansieht, trägt auch dort ein.
   const date = new URLSearchParams(search).get("date"), day = isISODate(date) ? `&date=${date}` : "";
   const items = [
-    { to: `/add?scan=1${day}`, label: "Barcode", icon: ScanBarcode, at: "-translate-x-[92px] -translate-y-[60px]" },
-    { to: `/add?search=1${day}`, label: "Suche", icon: Search, at: "-translate-y-[104px]" },
-    { to: "/recipes", label: "Rezeptbuch", icon: CookingPot, at: "translate-x-[92px] -translate-y-[60px]" },
+    { to: `/add?scan=1${day}`, label: "Barcode", icon: ScanBarcode, at: "-translate-x-[116px] -translate-y-[60px]" },
+    { to: `/add?scan=food${day}`, label: "KI-Foto", icon: Camera, at: "-translate-x-[42px] -translate-y-[112px]" },
+    { to: `/add?search=1${day}`, label: "Suche", icon: Search, at: "translate-x-[42px] -translate-y-[112px]" },
+    { to: "/recipes", label: "Rezeptbuch", icon: CookingPot, at: "translate-x-[116px] -translate-y-[60px]" },
   ];
   return (
     <>
