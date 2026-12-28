@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Card, Choice, Hint, NumField } from "@/components/kit";
+import { Card, Choice, Select, Hint, NumField } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { saveGoal } from "@/lib/goal";
-import { DAY_LABEL, DAY_SHORT, DAY_TYPES, fmt, goalFromTargets, KCAL_PER_G, targetsFrom, type DayType, type GoalConfig, type Goals } from "@/lib/nutrition";
+import { DAY_LABEL, DAY_TYPES, fmt, goalFromTargets, KCAL_PER_G, targetsFrom, type DayType, type GoalConfig, type Goals } from "@/lib/nutrition";
 
 const ROWS = [["protein", "Eiweiß"], ["carbs", "Kohlenhydrate"], ["fat", "Fett"]] as const;
 /** undefined heißt: Feld ist gerade leer. */
@@ -13,7 +13,7 @@ export function GoalCard({ goals, weight, initial }: { goals: Goals; weight?: nu
   const [type, setType] = useState<DayType>(DAY_TYPES.find((t) => t === initial) ?? "rest");
   return (
     <Card className="grid gap-4">
-      <Choice<DayType> label="Tagesart" value={type} onChange={setType} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] }))} />
+      <Select<DayType> label="Tagesart" value={type} onChange={setType} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] }))} />
       <GoalForm key={JSON.stringify([type, goals[type], weight])} type={type} goal={goals[type]} weight={weight} />
     </Card>
   );

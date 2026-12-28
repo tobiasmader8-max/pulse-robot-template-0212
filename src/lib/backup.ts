@@ -9,7 +9,7 @@ const date = z.string().refine(isISODate);
 const nutrients = z.object(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, pos.optional()])));
 const item = {
   name: z.string(), brand: z.string().optional(), unit: z.enum(["g", "ml", "portion", "quick"]),
-  foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(),
+  foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(), alcohol: pos.optional(),
 };
 const target = z.object({ kcal: z.number().positive(), protein: pos, carbs: pos, fat: pos });
 const goal = z.object({
@@ -25,7 +25,7 @@ const schema = z.object({
       id: z.string(), source: z.enum(["own", "off", "usda", "bls"]), name: z.string(), brand: z.string().optional(),
       barcode: z.string().optional(), basis: z.enum(["g", "ml"]), per100: nutrients,
       servings: z.array(z.object({ label: z.string(), amount: z.number().positive() })),
-      image: z.string().startsWith("https://").optional(), updatedAt: pos, lastUsed: pos.optional(), lastAmount: pos.optional(),
+      image: z.string().startsWith("https://").optional(), updatedAt: pos, lastUsed: pos.optional(), lastAmount: pos.optional(), alcohol: pos.optional(),
       favorite: z.union([z.literal(0), z.literal(1)]).optional(),
     })),
     entries: z.array(z.object({ ...item, id: z.string(), date, meal: z.enum(MEALS), createdAt: pos })),
@@ -38,7 +38,7 @@ const schema = z.object({
       date, weight: pos.optional(), ...Object.fromEntries(BODY_KEYS.map((k) => [k, pos.optional()])),
     })),
     targets: z.array(target.extend({ from: date, types: perType(target).optional() })).min(1),
-    days: z.array(z.object({ date, type: z.enum([...DAY_TYPES, "fit"]) })),
+    days: z.array(z.object({ date, type: z.enum([...DAY_TYPES, "fit"]).optional(), incomplete: z.boolean().optional() })),
     settings: z.array(z.object({
       id: z.literal("me"),
       goals: perType(goal),

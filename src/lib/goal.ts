@@ -45,7 +45,7 @@ export function dayGoal(rows: TargetRow[], date: ISODate, chosen: Day["type"] | 
   const kcal = (list: Activity[]) => list.reduce((a, x) => a + x.kcal, 0);
   const fit = activities.filter((a) => a.fit);
   const auto = chosen === "fit" && fit.length > 0;
-  const type: Day["type"] = auto ? "fit" : chosen === "fit" ? "rest" : (chosen ?? "rest");
+  const type: DayType | "fit" = auto ? "fit" : chosen === "fit" ? "rest" : (chosen ?? "rest");
   const base = targetFor(rows, date, type === "fit" ? "rest" : type);
   if (!base) return undefined;
   const training = auto ? kcal(fit) : 0;

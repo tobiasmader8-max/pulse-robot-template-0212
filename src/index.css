@@ -31,6 +31,12 @@
     --lunch: #1f8a5f;
     --dinner: #d0531f;
     --snack: #4a78c9;
+    /* Kalender: auch bei Farbenschwäche unterscheidbar, Schrift darauf mindestens 4,5 zu 1 */
+    --habit-sugar: #b93c8c;
+    --habit-alcohol: #3042b4;
+    --habit-salt: #2c7f44;
+    --habit-satFat: #7e3f08;
+    --habit-ink: 0 0% 100%;
     color-scheme: light;
   }
   .dark {
@@ -55,6 +61,11 @@
     --ring: 20 86% 60%;
     --needle: 20 86% 60%;
     --breakfast: #cc8a00;
+    --habit-sugar: #e263b1;
+    --habit-alcohol: #6684fb;
+    --habit-salt: #37906e;
+    --habit-satFat: #d18500;
+    --habit-ink: 240 2% 8%;
     color-scheme: dark;
   }
   * {
@@ -64,6 +75,7 @@
     -webkit-text-size-adjust: 100%;
     /* Nur scrollen, kein Zoom mit zwei Fingern oder Doppeltippen. */
     touch-action: pan-x pan-y;
+    scroll-padding-top: calc(env(safe-area-inset-top) + 4.5rem);
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

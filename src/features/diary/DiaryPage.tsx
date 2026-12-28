@@ -3,17 +3,18 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronLeft, ChevronRight, Dumbbell, Plus, Settings as Cog, Trash2 } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Choice, Meter, Page, Section, TextButton } from "@/components/kit";
+import { Card, Meter, Page, Section, Select, TextButton } from "@/components/kit";
+import { Switch } from "@/components/ui/switch";
 import { NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Day, type Entry, type Item, type Meal } from "@/lib/db";
+import { addEntries, db, MEAL_LABEL, MEALS, newId, setDay, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
 import { dayGoal } from "@/lib/goal";
-import { DAY_SHORT, DAY_TYPES, fmt, nutrientsOf, sum } from "@/lib/nutrition";
+import { DAY_LABEL, DAY_TYPES, fmt, nutrientsOf, sum, type DayType } from "@/lib/nutrition";
 import { DayScale } from "./DayScale";
 
 export const amountText = (e: Item) =>
   e.unit === "quick" ? "Schnelleintrag" : e.unit === "portion" ? `${fmt(e.amount, 2)} ${e.amount === 1 ? "Portion" : "Portionen"}` : `${fmt(e.amount, 1)} ${e.unit}`;
-const toItem = ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount }: Entry): Item => ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount });
+const toItem = ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount, alcohol }: Entry): Item => ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount, ...(alcohol !== undefined && { alcohol }) });
 
 export function removeEntry(e: Entry) {
   void db.entries.delete(e.id);
@@ -33,7 +34,7 @@ export function DiaryPage() {
     entries: await db.entries.where("date").equals(date).sortBy("createdAt"),
     before: await db.entries.where("date").equals(addDays(date, -1)).sortBy("createdAt"),
     activities: await db.activities.where("date").equals(date).sortBy("createdAt"),
-    type: (await db.days.get(date))?.type,
+    day: await db.days.get(date),
   }), [date]);
   const day = useMemo(() => {
     const entries = data?.entries ?? [];
@@ -41,7 +42,7 @@ export function DiaryPage() {
     const kcal = Object.fromEntries(MEALS.map((m) => [m, sum(byMeal[m].map(nutrientsOf)).total.kcal ?? 0])) as Record<Meal, number>;
     return { byMeal, kcal, total: sum(entries.map(nutrientsOf)) };
   }, [data]);
-  const goal = data && settings && targets && dayGoal(targets, date, data.type, data.activities, settings);
+  const goal = data && settings && targets && dayGoal(targets, date, data.day?.type, data.activities, settings);
   if (!data || !settings || !goal) return null;
   const { target, budget, sport } = goal;
 
@@ -62,19 +63,19 @@ export function DiaryPage() {
   };
 
   return (
-    <Page title={relativeDay(date, today)} action={
-      <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link>}>
-      <div className="flex items-center gap-1">
+    <Page title={relativeDay(date, today)} action={<>
+      {date !== today && <TextButton className="mx-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
+      <Link to="/settings" aria-label="Einstellungen" className="-mr-3 grid size-11 place-items-center rounded-lg"><Cog className="size-5" strokeWidth={1.5} /></Link></>}>
+      <div className="flex items-center justify-between">
         <button type="button" aria-label="Vorheriger Tag" onClick={() => setDate(addDays(date, -1))} className="-ml-3 grid size-11 place-items-center rounded-lg"><ChevronLeft className="size-5" strokeWidth={1.5} /></button>
-        <label className="relative flex min-h-11 items-center rounded-lg px-1 text-sm focus-within:ring-2 focus-within:ring-ring">
+        <label className="relative flex min-h-11 items-center rounded-lg px-3 font-medium focus-within:ring-2 focus-within:ring-ring">
           {formatDate(date)}
           <input type="date" aria-label="Datum wählen" value={date} onChange={(e) => isISODate(e.target.value) && setDate(e.target.value)} className="absolute inset-0 w-full opacity-0" />
         </label>
-        <button type="button" aria-label="Nächster Tag" onClick={() => setDate(addDays(date, 1))} className="grid size-11 place-items-center rounded-lg"><ChevronRight className="size-5" strokeWidth={1.5} /></button>
-        {date !== today && <TextButton className="ml-auto mr-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
+        <button type="button" aria-label="Nächster Tag" onClick={() => setDate(addDays(date, 1))} className="-mr-3 grid size-11 place-items-center rounded-lg"><ChevronRight className="size-5" strokeWidth={1.5} /></button>
       </div>
 
-      {target.typed && <div className="mt-1"><Choice<Day["type"]> label="Tagesart" value={goal.type} onChange={(type) => void db.days.put({ date, type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "FIT" }] : [])]} /></div>}
+      {target.typed && <div className="mt-1"><Select<DayType | "fit"> inline label="Tagesart" value={goal.type} onChange={(type) => void setDay(date, { type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "Aus FIT-Datei" }] : [])]} /></div>}
       <Card className="mt-3">
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
@@ -89,6 +90,8 @@ export function DiaryPage() {
           <Meter label="Eiweiß" value={day.total.total.protein ?? 0} max={target.protein} />
           <Meter label="Fett" value={day.total.total.fat ?? 0} max={target.fat} />
         </div>
+        <label className="mt-4 flex min-h-11 items-center justify-between gap-4 border-t pt-3 text-sm"><span>Nicht alles eingetragen<span className="block text-muted-foreground">Der Tag zählt dann nicht im Schnitt</span></span>
+          <Switch checked={!!data.day?.incomplete} onCheckedChange={(on) => void setDay(date, { incomplete: on || undefined })} /></label>
       </Card>
 
       {MEALS.map((m) => (

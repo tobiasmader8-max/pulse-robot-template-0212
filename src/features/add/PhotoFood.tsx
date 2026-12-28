@@ -5,6 +5,7 @@ import { Field, Hint, NoticeEmpty } from "@/components/kit";
 import { ItemRows, toRows, type Row } from "@/components/ItemRows";
 import { Button } from "@/components/ui/button";
 import { AI, AiError, aiErrorText, aiOrder, estimateAny, toJpeg, type AiFailure, type AiId } from "@/lib/ai";
+import { takePhoto } from "@/lib/photo-inbox";
 import { useSettings, type Item } from "@/lib/db";
 
 export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown> }) {
@@ -20,6 +21,12 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
   const [by, setBy] = useState<AiId>();
   const [error, setError] = useState<unknown>();
   useEffect(() => () => run.current?.abort(), []);
+  const start = useRef<(f: File) => void>();
+  const ready = !!settings;
+  useEffect(() => {
+    const f = ready && start.current ? takePhoto() : undefined;
+    if (f) start.current!(f);
+  }, [ready]);
 
   if (!settings) return null;
   const ai = settings.ai;
@@ -63,6 +70,7 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
       setError(e);
     }
   };
+  start.current = (f) => void take(f);
 
   return (
     <div className="grid gap-3">
