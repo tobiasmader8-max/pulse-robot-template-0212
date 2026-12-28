@@ -2,15 +2,15 @@ import { format } from "date-fns";
 import type { ISODate } from "./dates";
 
 /** Liest die Zusammenfassung von Trainings aus FIT-Dateien, auch aus dem ZIP von Garmin Connect. */
-export type Training = { start: number; date: ISODate; name: string; minutes: number; /** Gesamtverbrauch laut Gerät */ kcal?: number };
+export type Training = { start: number; date: ISODate; name: string; minutes: number; /** Gesamtverbrauch laut Gerät */ kcal?: number; /** Freistil oder Krafttraining */ reduced?: boolean };
 
 const FIT_EPOCH = 631_065_600;
 const SESSION = 18;
 /** Feldnummern der Session laut Garmin-Profil */
-const F = { start: 2, sport: 5, sub: 6, elapsed: 7, timer: 8, kcal: 11 } as const;
+const F = { start: 2, sport: 5, sub: 6, elapsed: 7, timer: 8, kcal: 11, profile: 110 } as const;
 const SUB: Record<number, string> = { 3: "Trailrunning", 6: "Radfahren drinnen", 14: "Rudergerät", 15: "Crosstrainer", 16: "Treppensteigen", 20: "Krafttraining", 26: "Cardio", 43: "Yoga", 44: "Pilates", 68: "Klettern drinnen", 69: "Bouldern", 70: "HIIT" };
 const SPORT: Record<number, string> = {
-  1: "Laufen", 2: "Radfahren", 4: "Fitness", 5: "Schwimmen", 6: "Basketball", 7: "Fußball", 8: "Tennis", 10: "Training", 11: "Gehen", 12: "Langlauf", 13: "Skifahren", 14: "Snowboarden",
+  1: "Laufen", 2: "Radfahren", 4: "Fitness", 5: "Schwimmen", 6: "Basketball", 7: "Fußball", 8: "Tennis", 11: "Gehen", 12: "Langlauf", 13: "Skifahren", 14: "Snowboarden",
   15: "Rudern", 16: "Bergsteigen", 17: "Wandern", 19: "Paddeln", 21: "E-Bike", 30: "Inlineskaten", 31: "Klettern", 33: "Eislaufen", 35: "Schneeschuhwandern", 37: "Stand-up-Paddeln", 38: "Surfen",
   41: "Kajak", 47: "Boxen", 48: "Klettern", 62: "HIIT", 64: "Racketsport", 75: "Volleyball", 83: "Tanzen", 84: "Seilspringen", 86: "Mobility",
 };
@@ -50,10 +50,15 @@ export function parseFit(buf: ArrayBuffer): Training[] {
           return n === 2 ** (8 * f.size) - 1 ? undefined : n;
         };
         const start = get(F.start), ms = get(F.timer) ?? get(F.elapsed) ?? 0, sport = get(F.sport) ?? -1;
+        const label = def.fields.find((x) => x.num === F.profile);
+        const profile = label && new TextDecoder().decode(new Uint8Array(buf, p + label.at, label.size)).split("\0")[0].trim();
+        // Freistil speichern Uhren ohne bestimmte Sportart: 0 allgemein, 10 Training, 254 alle.
+        const sub = get(F.sub) ?? 0, free = [0, 10, 254].includes(sport) && (sub === 0 || sub === 254);
+        const reduced = free || sub === 20 || /freistil|freestyle|krafttraining|strength/i.test(sport === 5 ? "" : (profile ?? ""));
         // 3 ist der Wechsel zwischen zwei Sportarten
         if (start !== undefined && sport !== 3) {
           const at = (start + FIT_EPOCH) * 1000;
-          out.push({ start: at, date: format(at, "yyyy-MM-dd"), name: SUB[get(F.sub) ?? -1] ?? SPORT[sport] ?? "Training", minutes: Math.round(ms / 60_000), kcal: get(F.kcal) || undefined });
+          out.push({ start: at, date: format(at, "yyyy-MM-dd"), name: SUB[sub] ?? SPORT[sport] ?? (profile || (free ? "Freistil" : "Training")), minutes: Math.round(ms / 60_000), kcal: get(F.kcal) || undefined, reduced });
         }
       }
       p += def.size;
@@ -91,5 +96,8 @@ export async function readTrainings(file: Blob): Promise<Training[]> {
   return parts.flatMap(parseFit);
 }
 
+/** So viel Prozent weniger zählen Freistil und Krafttraining, weil Uhren dort zu hoch schätzen. */
+export const REDUCTION = 60;
 /** Der Ruheverbrauch (1 kcal je kg und Stunde) steckt schon im Pausetag. */
-export const activeKcal = (t: Training, kg: number) => (t.kcal === undefined ? undefined : Math.max(0, Math.round(t.kcal - (kg * t.minutes) / 60)));
+export const activeKcal = (t: Training, kg: number) =>
+  t.kcal === undefined ? undefined : Math.max(0, Math.round((t.kcal - (kg * t.minutes) / 60) * (t.reduced ? 1 - REDUCTION / 100 : 1)));

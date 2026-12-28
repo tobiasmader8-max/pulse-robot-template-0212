@@ -11,6 +11,7 @@ const CLIMB = "DgLnUoYBAAAuRklU9JhAAAAAAAQAAQIBAoQEBIYDBIwABAEAiEKVRQEAAABBAAAUA
 const ZIP = "UEsDBAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAMTIzX0FDVElWSVRZLmZpdBWQR07VYRxFf/fjQ0hIGBjm7sA1wE0uCVPjBkxsdJQmFmzPv5RH5wJK7ygqCFiYsRGdugGnJPoGZ3Jm59SnPzcKRFxvbrn5d6kxIiIHElIp56IqlyMjRmghIpoiGiJd5qIKCRV5G6O07mCM1l2M07qHMq37mKDViklabZii1Y5pWh2YodWJWVpdmKPVjXlaPTCtB1ig9RCLtHqxRKsP72j14z2tASzTGsQKrUdYpTWENVqPsU7rCTZoPcUmrWfYojWMbVrPsUPrBXb/J7zEHq1X2Kf1Gge0SvhA6w0+0ipwSOstPtEawWdao/hCawxHtMZxTKuMr7QmcEJrEqe0pnBGaxrfaM3gO61Z/KA1h5+05nFOy4y4GjWXuUi5qEa6glSTi9pc1KVSqmyscE0XeTDiV2f8TrcO/gFQSwECAAAAAAAACAAAAAAAAAAAADkBAACWAQAAEAAAAAAAAAAAAAAAAAAAAAAAMTIzX0FDVElWSVRZLmZpdFBLBQYAAAAAAQABAD4AAABnAQAAAAA=";
 const GZIP = "H4sIAAAAAAAAAxWQR07VYRxFf/fjQ0hIGBjm7sA1wE0uCVPjBkxsdJQmFmzPv5RH5wJK7ygqCFiYsRGdugGnJPoGZ3Jm59SnPzcKRFxvbrn5d6kxIiIHElIp56IqlyMjRmghIpoiGiJd5qIKCRV5G6O07mCM1l2M07qHMq37mKDViklabZii1Y5pWh2YodWJWVpdmKPVjXlaPTCtB1ig9RCLtHqxRKsP72j14z2tASzTGsQKrUdYpTWENVqPsU7rCTZoPcUmrWfYojWMbVrPsUPrBXb/J7zEHq1X2Kf1Gge0SvhA6w0+0ipwSOstPtEawWdao/hCawxHtMZxTKuMr7QmcEJrEqe0pnBGaxrfaM3gO61Z/KA1h5+05nFOy4y4GjWXuUi5qEa6glSTi9pc1KVSqmyscE0XeTDiV2f8TrcO/gFKDOqBlgEAAA==";
 const TWO = "DgLnUqkBAAAuRklUtsBAAAAAAAQAAQIBAoQEBIYDBIwABAEAiEKVRQEAAABBAAAUAAL9BIYDAQIBiEKVRWQBiUKVRWUBikKVRWYBi0KVRWcBjEKVRWgBjUKVRWkBjkKVRWoBj0KVRWsBkEKVRWwBkUKVRW0BkkKVRW4Bk0KVRW8BlEKVRXABlUKVRXEBlkKVRXIBl0KVRXMBmEKVRXQBmUKVRXUBmkKVRXYBm0KVRXcBnEKVRXgBnUKVRXkBnkKVRXoBn0KVRXsBoEKVRXwBoUKVRX0BokKVRX4Bo0KVRX8BpEKVRYABpUKVRYEBpkKVRYIBp0KVRYMBqEKVRYQBqUKVRYUBqkKVRYYBq0KVRYcBrEKVRYgBrUKVRYkBrkKVRYoBr0KVRYsBsEKVRYwBsUKVRY0BskKVRY4Bs0KVRY8BtEKVRZABtUKVRZEBtkKVRZIBt0KVRZMBuEKVRZQBuUKVRZVCAAASAAX9BIYCBIYFAQIIBIYLAoQCiEKVRYhClUUBgO42AFgCQwAAEgAE/QSGAgSGBQECCASGA4hClUUoUpVFA2DqAAADiEKVRRBWlUUCQHcbADDc";
+const MIX = "DgLnUuoAAAAuRklU4iVAAAAAAAQAAQIBAoQEBIYDBIwABAEAIOeURQEAAABBAAASAAf9BIYCBIYFAQIGAQJuBgcIBIYLAoQBIOeURSDnlEUKFEtyYWZ0AIDuNgA3AkIAABIABv0EhgIEhgUBAgYBAggEhgsChAIg55RFwPaURQAAgO42ADcCQwAAEgAH/QSGAgSGBQECBgECbgkHCASGCwKEAyDnlEVgBpVFCgBGcmVpc3RpbACA7jYANwIDIOeURQAWlUUFEUZyZWlzdGlsAIDuNgA3AgIg55RFoCWVRR9FgO42ADcCAiDnlEVANZVFBBSA7jYANwLz9A==";
 const file = (b64: string, cut?: number) => new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).slice(0, cut)]);
 
 describe("FIT-Dateien", () => {
@@ -20,6 +21,11 @@ describe("FIT-Dateien", () => {
   });
   it("liest mehrere Trainings, ohne Wechselzone, und erfindet keine Kalorien", async () => {
     expect((await readTrainings(file(TWO))).map((t) => [t.name, t.kcal])).toEqual([["Laufen", 600], ["Radfahren", undefined]]);
+  });
+  it("senkt nur Freistil und Krafttraining um 60 %", async () => {
+    // Je 60 Minuten und 567 kcal: 500 ohne Ruheverbrauch bei 67 kg
+    expect((await readTrainings(file(MIX))).map((t) => [t.name, activeKcal(t, 67)])).toEqual([
+      ["Krafttraining", 200], ["Freistil", 200], ["Freistil", 200], ["Schwimmen", 500], ["Bouldern", 500], ["Krafttraining", 200]]);
   });
   it("lehnt fremde und abgeschnittene Dateien ab", async () => {
     await expect(readTrainings(new Blob(["Hallo, das ist keine FIT-Datei"]))).rejects.toThrow();
