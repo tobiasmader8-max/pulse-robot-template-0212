@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Camera } from "lucide-react";
 import { toast } from "sonner";
 import { Card, Choice, Field, NumField, Page, Section, TextButton } from "@/components/kit";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { isISODate, relativeDay, useToday } from "@/lib/dates";
 import { addEntries, db, isMeal, MEAL_LABEL, MEALS, mealByTime, type Meal } from "@/lib/db";
 import type { Nutrients } from "@/lib/nutrition";
 import { FoodPicker } from "./FoodPicker";
+import { PhotoFood } from "./PhotoFood";
 
 /** Mahlzeit und Tag stehen in der Adresse, damit Zurück und Neuladen sie behalten. */
 export function useSlot() {
@@ -21,7 +23,8 @@ export function useSlot() {
   const meal: Meal = isMeal(m) ? m : byTime;
   const date = isISODate(d) ? d : today;
   const setMeal = (next: Meal) => setParams((p) => { p.set("meal", next); return p; }, { replace: true, state: { visit } });
-  return { visit, meal, date, today, setMeal, query: `meal=${meal}&date=${date}`, home: date === today ? "/" : `/?date=${date}` };
+  const setScan = (scan: string) => setParams((p) => { p.set("scan", scan); return p; }, { replace: true, state: { visit } });
+  return { visit, meal, date, today, setMeal, setScan, query: `meal=${meal}&date=${date}`, home: date === today ? "/" : `/?date=${date}` };
 }
 
 export const MealChoice = ({ value, onChange }: { value: Meal; onChange: (m: Meal) => void }) => (
@@ -54,11 +57,20 @@ export function AddPage() {
   const navigate = useNavigate();
   const [quick, setQuick] = useState(false);
   const recipes = useLiveQuery(() => db.recipes.orderBy("updatedAt").reverse().limit(5).toArray());
-  const scan = params.get("scan") === "1";
+  const scan = params.get("scan");
   return (
     <Page title={MEAL_LABEL[slot.meal]} back={slot.home} action={<span className="text-sm text-muted-foreground">{relativeDay(slot.date, slot.today)}</span>}>
       <div className="mb-4"><MealChoice value={slot.meal} onChange={slot.setMeal} /></div>
-      <FoodPicker startScan={scan} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)} />
+      {scan ? (
+        <div className="mb-4"><Choice label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Essen" }]} /></div>
+      ) : (
+        <Button asChild variant="secondary" className="mb-4 h-12 w-full"><Link to={`/add?scan=food&${slot.query}`}><Camera strokeWidth={1.5} />Essen fotografieren</Link></Button>
+      )}
+      {scan === "food" ? <PhotoFood key={slot.visit} onAdd={async (items) => {
+        await addEntries(items, slot.date, slot.meal);
+        toast(items.length === 1 ? `${items[0].name} eingetragen` : `${items.length} Lebensmittel eingetragen`);
+        navigate(slot.home);
+      }} /> : <FoodPicker startScan={!!scan} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)} />}
       {!scan && (
         <>
           <Section title="Rezepte und Mahlzeiten">

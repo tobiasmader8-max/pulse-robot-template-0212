@@ -4,7 +4,7 @@ import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
-/** Nur im Build: die App darf ausschließlich mit den genannten Datenbanken sprechen. */
+/** Nur im Build: die App darf ausschließlich mit den genannten Datenbanken und KI-Anbietern sprechen. */
 const csp: Plugin = {
   name: "csp",
   apply: "build",
@@ -21,7 +21,7 @@ const csp: Plugin = {
           "img-src 'self' data: blob: https://images.openfoodfacts.org",
           "font-src 'self' data:",
           "media-src 'self' blob:",
-          "connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.nal.usda.gov",
+          "connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.nal.usda.gov https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://api.openai.com https://api.anthropic.com",
           "object-src 'none'",
           "base-uri 'none'",
           "form-action 'none'",
