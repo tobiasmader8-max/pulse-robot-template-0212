@@ -118,7 +118,7 @@ export function targetRow(from: ISODate, goals: Goals, kg?: number, old?: Record
   for (const t of DAY_TYPES) {
     const x = targetsFrom(goals[t], kg) ?? old?.[t];
     if (!x) return undefined;
-    types[t] = x;
+    types[t] = { kcal: x.kcal, protein: x.protein, carbs: x.carbs, fat: x.fat };
   }
   return { from, ...types.rest!, types: types as Record<DayType, Targets> };
 }

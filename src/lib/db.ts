@@ -56,7 +56,10 @@ export type Day = { date: ISODate; type: DayType };
 export type Settings = {
   id: "me";
   goals: Goals;
+  /** Erhöht eingetragener Sport das Ziel der Tagesart? */
   addActivity: boolean;
+  /** Dieselbe Einstellung für Tage vor den Tagesarten, damit deren Budget gleich bleibt. */
+  addActivityBefore?: boolean;
   usdaKey?: string;
   ai?: AiConfig;
   createdAt: number;
@@ -100,6 +103,8 @@ db.version(2).upgrade(async (tx) => {
 db.version(3).stores({ days: "date" }).upgrade(async (tx) => {
   const had = await tx.table("settings").toCollection().modify((s) => {
     s.goals = PRESETS;
+    s.addActivityBefore = s.addActivity;
+    s.addActivity = false;
     delete s.goal;
   });
   if (had) await tx.table<TargetRow>("targets").put(targetRow(todayISO(), PRESETS)!);
@@ -145,6 +150,7 @@ export async function addEntries(items: Item[], date: ISODate, meal: Meal) {
 
 /** undefined = lädt noch, null = noch keine Startwerte */
 export const useSettings = () => useLiveQuery(async () => (await db.settings.get("me")) ?? null);
+export const countsSport = (s: Settings, typed: boolean) => (typed ? s.addActivity : (s.addActivityBefore ?? s.addActivity));
 export const useTargets = () => useLiveQuery(() => db.targets.orderBy("from").toArray());
 export const latestWeight = async () =>
   (await db.measurements.orderBy("date").reverse().filter((m) => m.weight !== undefined).first())?.weight;

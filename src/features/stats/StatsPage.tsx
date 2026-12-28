@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Hint, Meter, NoticeEmpty, Page, Section } from "@/components/kit";
 import { formatDate, lastDays, useToday } from "@/lib/dates";
-import { db, useSettings, useTargets, type Entry } from "@/lib/db";
+import { countsSport, db, useSettings, useTargets, type Entry } from "@/lib/db";
 import { fmt, fmtNutrient, metaOf, MICRO_KEYS, nutrientsOf, streak, sum, targetFor } from "@/lib/nutrition";
 
 export default function StatsPage() {
@@ -23,8 +23,8 @@ export default function StatsPage() {
   const byDay = new Map<string, Entry[]>();
   for (const e of data.entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
   const rows = days.map((date) => {
-    const sport = settings.addActivity ? data.activities.filter((a) => a.date === date).reduce((a, x) => a + x.kcal, 0) : 0;
     const t = targetFor(targets, date, data.types.get(date))!;
+    const sport = countsSport(settings, t.typed) ? data.activities.filter((a) => a.date === date).reduce((a, x) => a + x.kcal, 0) : 0;
     const entries = byDay.get(date);
     return { date, target: t, budget: t.kcal + sport, total: entries && sum(entries.map(nutrientsOf)).total };
   });

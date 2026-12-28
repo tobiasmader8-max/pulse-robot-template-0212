@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Card, Choice, Meter, Page, Section, TextButton } from "@/components/kit";
 import { NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
+import { addEntries, countsSport, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
 import { DAY_SHORT, DAY_TYPES, fmt, nutrientsOf, sum, targetFor, type DayType } from "@/lib/nutrition";
 import { DayScale } from "./DayScale";
 
@@ -45,7 +45,8 @@ export function DiaryPage() {
 
   const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true });
   const burned = data.activities.reduce((a, x) => a + x.kcal, 0);
-  const budget = target.kcal + (settings.addActivity ? burned : 0);
+  const sportCounts = countsSport(settings, target.typed);
+  const budget = target.kcal + (sportCounts ? burned : 0);
   const eaten = day.total.total.kcal ?? 0;
   const left = budget - eaten;
   const unknownKcal = day.total.count - (day.total.known.kcal ?? 0);
@@ -78,7 +79,7 @@ export function DiaryPage() {
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
         <Link to={`/settings?tag=${data.type}`} className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
-          {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && settings.addActivity && ` + ${fmt(burned)} Sport`}
+          {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && sportCounts && ` + ${fmt(burned)} Sport`}
         <ChevronRight aria-hidden className="ml-1 size-4" strokeWidth={1.5} />
         </Link>
         {unknownKcal > 0 && <p className="mt-1 text-sm">{unknownKcal === 1 ? "Ein Eintrag hat" : `${unknownKcal} Einträge haben`} keine Kalorienangabe und {unknownKcal === 1 ? "fehlt" : "fehlen"} in der Summe</p>}

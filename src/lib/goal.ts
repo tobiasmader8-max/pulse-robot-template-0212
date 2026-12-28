@@ -7,16 +7,16 @@ export async function ensureDefaults() {
   void navigator.storage?.persist?.();
   await db.transaction("rw", db.settings, db.targets, async () => {
     if (await db.settings.get("me")) return;
-    const settings: Settings = { id: "me", goals: PRESETS, addActivity: true, createdAt: Date.now() };
+    const settings: Settings = { id: "me", goals: PRESETS, addActivity: false, createdAt: Date.now() };
     await db.settings.put(settings);
     await db.targets.put(targetRow(todayISO(), PRESETS)!);
   });
 }
 
 /** Rechnet alle Tagesarten neu. Gilt ab heute; frühere Tage behalten ihr Ziel. */
-async function writeTargets(goals: Goals) {
+export async function writeTargets(goals: Goals) {
   const last = await db.targets.orderBy("from").last();
-  const row = targetRow(todayISO(), goals, await latestWeight(), last?.types);
+  const row = targetRow(todayISO(), goals, await latestWeight(), last && (last.types ?? { rest: last, light: last, climb: last, double: last }));
   if (!row) throw new Error("Ziel nicht berechenbar");
   if (JSON.stringify(row.types) !== JSON.stringify(last?.types)) await db.targets.put(row);
 }

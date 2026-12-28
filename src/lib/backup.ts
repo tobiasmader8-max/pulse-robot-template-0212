@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isISODate } from "./dates";
 import { db, BODY_KEYS, MEALS, MEAL_LABEL, type Entry } from "./db";
+import { writeTargets } from "./goal";
 import { DAY_TYPES, DEFAULT_GOAL, goalFromTargets, MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf, sameGoals, type DayType, type GoalConfig } from "./nutrition";
 
 const pos = z.number().finite().nonnegative();
@@ -41,7 +42,7 @@ const schema = z.object({
     settings: z.array(z.object({
       id: z.literal("me"),
       goals: perType(goal),
-      addActivity: z.boolean(), createdAt: pos, lastBackup: pos.optional(),
+      addActivity: z.boolean(), addActivityBefore: z.boolean().optional(), createdAt: pos, lastBackup: pos.optional(),
     })).length(1),
   }),
 });
@@ -66,7 +67,7 @@ function upgrade(raw: unknown) {
     app: z.literal("tagwaage"), version: z.union([z.literal(1), z.literal(2)]),
     data: z.object({
       targets: z.array(target.extend({ from: date })),
-      settings: z.array(z.object({ goal: goal.partial({ grams: true }).optional() }).passthrough()),
+      settings: z.array(z.object({ goal: goal.partial({ grams: true }).optional(), addActivity: z.boolean() }).passthrough()),
     }).passthrough(),
   }).safeParse(raw);
   if (!old.success) return raw;
@@ -74,7 +75,7 @@ function upgrade(raw: unknown) {
   const last = [...data.targets].sort((a, b) => a.from.localeCompare(b.from)).pop();
   const settings = data.settings.map((s) => {
     const g: GoalConfig = s.goal ? { ...DEFAULT_GOAL, ...s.goal } : goalFromTargets(last);
-    return { ...s, goals: sameGoals(g) };
+    return { ...s, goals: sameGoals(g), addActivity: false, addActivityBefore: s.addActivity };
   });
   return { app, version: 3, data: { ...data, days: [], settings } };
 }
@@ -100,6 +101,9 @@ export async function importBackup(data: NonNullable<ReturnType<typeof parseBack
     }
     if (usdaKey) await db.settings.update("me", { usdaKey });
     if (ai) await db.settings.update("me", { ai });
+    // Ältere Backups kennen keine Tagesarten: ab heute anlegen.
+    const goals = data.settings[0]?.goals;
+    if (goals && !data.targets.some((t) => t.types)) await writeTargets(goals);
   });
 }
 
