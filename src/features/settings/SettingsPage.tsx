@@ -4,12 +4,13 @@ import { useSearchParams } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Card, Choice, Field, Hint, Page, Section } from "@/components/kit";
+import { Card, Choice, Field, Fold, Hint, Page, Section } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { exportJson, importBackup, parseBackup, toCsv, wipe } from "@/lib/backup";
 import { todayISO } from "@/lib/dates";
 import { db, latestWeight, useSettings } from "@/lib/db";
+import { cn } from "@/lib/utils";
 import { AiCard } from "./AiCard";
 import { GoalCard } from "./GoalCard";
 
@@ -29,6 +30,10 @@ async function shareFile(name: string, type: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
   return true;
 }
+
+const Line = ({ detail, children, className, onClick }: { detail?: string; children: string; className?: string; onClick: () => void }) => (
+  <button type="button" onClick={onClick} className={cn("flex min-h-12 w-full items-center justify-between gap-3 text-left", className)}>{children}{detail && <span className="text-sm text-muted-foreground">{detail}</span>}</button>
+);
 
 export default function SettingsPage() {
   const settings = useSettings();
@@ -62,40 +67,37 @@ export default function SettingsPage() {
   return (
     <Page title="Einstellungen" back="/">
       <Section title="Mein Ziel" className="mt-2"><GoalCard goals={settings.goals} weight={weight ?? undefined} initial={params.get("tag")} /></Section>
-      <div ref={aiRef} className="scroll-mt-4"><Section title="Essen per Foto erkennen"><AiCard ai={settings.ai} /></Section></div>
+      <div ref={aiRef} className="scroll-mt-16"><Section title="Essen per Foto erkennen"><AiCard ai={settings.ai} /></Section></div>
       <Section title="Sport">
         <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Ziel der Tagesart um eingetragenen Sport</span></span>
           <Switch checked={settings.addActivity} onCheckedChange={(addActivity) => void db.settings.update("me", { addActivity })} /></label></Card>
       </Section>
-      <Section title="Darstellung"><Choice label="Farben" value={theme} onChange={setTheme} options={[{ value: "system", label: "Wie iPhone" }, { value: "light", label: "Hell" }, { value: "dark", label: "Dunkel" }]} /></Section>
+      <Section title="Darstellung"><Choice wide hideLabel label="Farben" value={theme} onChange={setTheme} options={[{ value: "system", label: "Wie iPhone" }, { value: "light", label: "Hell" }, { value: "dark", label: "Dunkel" }]} /></Section>
       <Section title="Daten sichern">
-        <Card className="grid gap-3">
-          <Hint>Alle Daten liegen nur auf diesem Gerät und verschwinden mit der App.</Hint>
-          <Button className="h-12" onClick={backup}>Backup sichern</Button>
-          <Button variant="secondary" className="h-12" onClick={() => file.current?.click()}>Backup einspielen</Button>
-          <Button variant="secondary" className="h-12" onClick={async () => shareFile(`tagebuch-${todayISO()}.csv`, "text/csv", toCsv(await db.entries.orderBy("date").toArray()))}>Tagebuch als CSV</Button>
-          <input ref={file} type="file" accept=".json,application/json" hidden data-testid="backup-file" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
-          <Hint>{settings.lastBackup ? `Letztes Backup am ${new Date(settings.lastBackup).toLocaleDateString("de-DE")}` : "Noch kein Backup"}</Hint>
+        <Card className="divide-y py-1">
+          <Line onClick={() => void backup()} detail={settings.lastBackup ? `Zuletzt am ${new Date(settings.lastBackup).toLocaleDateString("de-DE")}` : "Noch kein Backup"}>Backup sichern</Line>
+          <Line onClick={() => file.current?.click()}>Backup einspielen</Line>
+          <Line onClick={async () => shareFile(`tagebuch-${todayISO()}.csv`, "text/csv", toCsv(await db.entries.orderBy("date").toArray()))}>Tagebuch als CSV</Line>
+          <Line className="text-destructive" onClick={() => setConfirm({ title: "Wirklich alles löschen?", text: "Tagebuch, Rezepte, Messungen und Einstellungen verschwinden endgültig von diesem Gerät.", action: "Alles löschen", run: wipe })}>Alle Daten löschen</Line>
         </Card>
+        <input ref={file} type="file" accept=".json,application/json" hidden data-testid="backup-file" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
+        <div className="mt-2"><Hint>Alle Daten liegen nur auf diesem Gerät und verschwinden mit der App</Hint></div>
       </Section>
-      <Section title="US-Datenbank">
-        <Card className="grid gap-3">
+      <Section title="Weiteres">
+        <Card className="divide-y py-1">
+        <Fold title="US-Datenbank"><div className="grid gap-3">
           <Field label="Eigener USDA-Schlüssel, optional" value={key ?? settings.usdaKey ?? ""} onChange={(e) => setKey(e.target.value)} autoCapitalize="none" spellCheck={false} />
           <Hint>Ohne Schlüssel sind nur wenige Abfragen pro Stunde möglich. Kostenlos unter <a className="underline underline-offset-4" href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noreferrer">fdc.nal.usda.gov</a>. Er wird nicht ins Backup geschrieben.</Hint>
           <Button className="h-12" variant="secondary" disabled={key === undefined} onClick={async () => { await db.settings.update("me", { usdaKey: key?.trim() || undefined }); setKey(undefined); toast("Schlüssel gespeichert"); }}>Schlüssel speichern</Button>
-        </Card>
-      </Section>
-      <Section title="Quellen">
-        <Card className="grid gap-2 text-sm leading-5 text-muted-foreground">
+        </div></Fold>
+        <Fold title="Quellen und Datenschutz"><div className="grid gap-2 text-sm leading-5 text-muted-foreground">
           <p>Produkte: <a className="underline underline-offset-4" href="https://world.openfoodfacts.org" target="_blank" rel="noreferrer">Open Food Facts</a>, Datenbank unter der Open Database License, Bilder unter CC BY-SA</p>
           <p>Grundnahrungsmittel: Max Rubner-Institut (2025): <a className="underline underline-offset-4" href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noreferrer">Bundeslebensmittelschlüssel (BLS), Version 4.0</a>, CC BY 4.0, Auswahl der Nährstoffe und Einheiten angepasst</p>
           <p>US-Lebensmittel: U.S. Department of Agriculture, FoodData Central</p>
           <p>Suchbegriffe und Barcodes gehen an diese Datenbanken. Fotos samt Angabe und Texte, die die App nicht selbst lesen kann, gehen an den gewählten KI-Anbieter, bei einem Fehler automatisch an den nächsten eingerichteten. Dein Tagebuch und deine Messwerte werden nicht übertragen.</p>
           <p>Gestaltung nach „unslop“ von Damir Sokolovsky, CC BY 4.0</p>
+        </div></Fold>
         </Card>
-      </Section>
-      <Section title="Alles löschen">
-        <Button variant="outline" className="h-12 w-full text-destructive" onClick={() => setConfirm({ title: "Wirklich alles löschen?", text: "Tagebuch, Rezepte, Messungen und Einstellungen verschwinden endgültig von diesem Gerät.", action: "Alles löschen", run: wipe })}>Alle Daten löschen</Button>
       </Section>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(undefined)}>
         <AlertDialogContent className="glass [--glass-fill:0.86] max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">

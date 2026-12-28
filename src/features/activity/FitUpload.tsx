@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, FileUp } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Hint, NumField } from "@/components/kit";
+import { Card, Hint, NumField, TILE } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { db, setDay, type Activity } from "@/lib/db";
@@ -67,9 +67,11 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
   };
 
   return (
-    <Card className="mb-4 grid gap-3">
-      <Button variant="secondary" className="h-12" onClick={() => input.current?.click()}><FileUp strokeWidth={1.5} />FIT-Datei hochladen</Button>
-      <Button variant="secondary" className="h-12" onClick={() => void paste()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage</Button>
+    <Card className="mb-3 grid gap-3">
+      <div className="grid grid-cols-2 gap-2">
+      <Button variant="secondary" className={TILE} onClick={() => input.current?.click()}><FileUp strokeWidth={1.5} />FIT-Datei hochladen</Button>
+      <Button variant="secondary" className={TILE} onClick={() => void paste()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage</Button>
+      </div>
       {help && (
         <div role="status" className="grid gap-2 text-sm">
           <p className="font-medium">Keine FIT-Datei in der Zwischenablage</p>

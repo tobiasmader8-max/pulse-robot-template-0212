@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Camera, ClipboardPaste } from "lucide-react";
+import { Calculator, Camera, ClipboardPaste } from "lucide-react";
 import { toast } from "sonner";
-import { Card, Choice, Field, NumField, Page, Section, TextButton } from "@/components/kit";
+import { Card, Choice, Field, NoticeEmpty, NumField, Page, Section, TILE } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, db, isMeal, MEAL_LABEL, MEALS, mealByTime, type Item, type Meal } from "@/lib/db";
+import { addEntries, db, isMeal, MEALS, mealByTime, type Item, type Meal } from "@/lib/db";
 import type { Nutrients } from "@/lib/nutrition";
+import { RecipeList } from "@/features/recipes/RecipesPage";
 import { FoodPicker } from "./FoodPicker";
 import { PasteFood } from "./PasteFood";
 import { PhotoFood } from "./PhotoFood";
@@ -29,7 +30,7 @@ export function useSlot() {
 }
 
 export const MealChoice = ({ value, onChange }: { value: Meal; onChange: (m: Meal) => void }) => (
-  <Choice<Meal> label="Mahlzeit" value={value} onChange={onChange} options={MEALS.map((m) => ({ value: m, label: { breakfast: "Frühstück", lunch: "Mittag", dinner: "Abend", snack: "Snack" }[m] }))} />
+  <Choice<Meal> wide hideLabel label="Mahlzeit" value={value} onChange={onChange} options={MEALS.map((m) => ({ value: m, label: { breakfast: "Frühstück", lunch: "Mittag", dinner: "Abend", snack: "Snack" }[m] }))} />
 );
 
 function QuickAdd({ onAdd }: { onAdd: (name: string, base: Nutrients) => void }) {
@@ -41,14 +42,28 @@ function QuickAdd({ onAdd }: { onAdd: (name: string, base: Nutrients) => void })
       <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (n.kcal !== undefined) onAdd(name.trim() || "Schnelleintrag", JSON.parse(JSON.stringify(n))); }}>
         <Field label="Bezeichnung, optional" value={name} onChange={(e) => setName(e.target.value)} />
         <NumField label="Energie" suffix="kcal" value={n.kcal} onValue={set("kcal")} />
-        <div className="grid grid-cols-3 gap-2">
-          <NumField label="Kohlenhydrate" value={n.carbs} onValue={set("carbs")} placeholder="g" />
-          <NumField label="Eiweiß" value={n.protein} onValue={set("protein")} placeholder="g" />
-          <NumField label="Fett" value={n.fat} onValue={set("fat")} placeholder="g" />
+        <div className="divide-y border-t">
+          <NumField row label="Kohlenhydrate" suffix="g" value={n.carbs} onValue={set("carbs")} />
+          <NumField row label="Eiweiß" suffix="g" value={n.protein} onValue={set("protein")} />
+          <NumField row label="Fett" suffix="g" value={n.fat} onValue={set("fat")} />
         </div>
-        <Button type="submit" className="h-12" disabled={n.kcal === undefined}>Eintragen</Button>
+        <Button type="submit" className="h-12 text-base" disabled={n.kcal === undefined}>Eintragen</Button>
       </form>
     </Card>
+  );
+}
+
+/** Eigene Rezepte und Mahlzeiten, beim Suchen nur die Treffer. */
+function Recipes({ term, query }: { term: string; query: string }) {
+  const all = useLiveQuery(() => db.recipes.orderBy("updatedAt").reverse().toArray());
+  if (!all) return null;
+  const items = term ? all.filter((r) => r.name.toLowerCase().includes(term.toLowerCase())) : all;
+  if (term) return items.length ? <Section title="Rezepte und Mahlzeiten" className="mt-4"><RecipeList items={items} query={query} /></Section> : null;
+  return (
+    <>
+      {items.length ? <RecipeList items={items} query={query} /> : <NoticeEmpty title="Noch keine Rezepte" />}
+      <Link to="/recipes/new/edit" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-needle">Rezept anlegen</Link>
+    </>
   );
 }
 
@@ -56,44 +71,25 @@ export function AddPage() {
   const slot = useSlot();
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const [quick, setQuick] = useState(false);
-  const recipes = useLiveQuery(() => db.recipes.orderBy("updatedAt").reverse().limit(5).toArray());
-  const scan = params.get("scan"), paste = params.has("paste");
+  const scan = params.get("scan"), paste = params.has("paste"), quick = params.has("quick");
   const addItems = async (items: Item[]) => {
     await addEntries(items, slot.date, slot.meal);
     toast(items.length === 1 ? `${items[0].name} eingetragen` : `${items.length} Lebensmittel eingetragen`);
     navigate(slot.home);
   };
   return (
-    <Page title={MEAL_LABEL[slot.meal]} back={slot.home} action={<span className="text-sm text-muted-foreground">{relativeDay(slot.date, slot.today)}</span>}>
-      <div className="mb-4"><MealChoice value={slot.meal} onChange={slot.setMeal} /></div>
-      {scan ? (
-        <div className="mb-4"><Choice label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Essen" }]} /></div>
-      ) : !paste && (
-        <div className="mb-4 grid grid-cols-2 gap-2">
-          <Button asChild variant="secondary" className="h-12"><Link to={`/add?scan=food&${slot.query}`}><Camera strokeWidth={1.5} />Fotografieren</Link></Button>
-          <Button asChild variant="secondary" className="h-12"><Link to={`/add?paste=1&${slot.query}`}><ClipboardPaste strokeWidth={1.5} />Text einfügen</Link></Button>
-        </div>
-      )}
-      {scan === "food" ? <PhotoFood key={slot.visit} onAdd={addItems} /> : paste ? <PasteFood key={slot.visit} onAdd={addItems} /> : <FoodPicker startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)} />}
-      {!scan && !paste && (
-        <>
-          <Section title="Rezepte und Mahlzeiten">
-            {recipes?.length ? (
-              <ul className="rounded-2xl border bg-card px-4">
-                {recipes.map((r) => <li key={r.id} className="border-b last:border-0"><Link to={`/recipes/${r.id}?${slot.query}`} className="flex min-h-12 items-center">{r.name}</Link></li>)}
-              </ul>
-            ) : <TextButton onClick={() => navigate("/recipes/new/edit")}>Erstes Rezept anlegen</TextButton>}
-          </Section>
-          <Section title="Ohne Lebensmittel">
-            {quick ? <QuickAdd onAdd={async (name, base) => {
-              await addEntries([{ name, base, baseAmount: 1, amount: 1, unit: "quick" }], slot.date, slot.meal);
-              toast(`${name} eingetragen`);
-              navigate(slot.home);
-            }} /> : <TextButton onClick={() => setQuick(true)}>Nur Kalorien eintragen</TextButton>}
-          </Section>
-        </>
-      )}
+    <Page title={scan ? "Scannen" : paste ? "Text einfügen" : quick ? "Nur Kalorien" : "Hinzufügen"} subtitle={relativeDay(slot.date, slot.today)} back={slot.home}>
+      <div className="mb-3 mt-1"><MealChoice value={slot.meal} onChange={slot.setMeal} /></div>
+      {scan && <div className="mb-3"><Choice wide hideLabel label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Essen" }]} /></div>}
+      {scan === "food" ? <PhotoFood key={slot.visit} onAdd={addItems} /> : paste ? <PasteFood key={slot.visit} onAdd={addItems} />
+        : quick ? <QuickAdd key={slot.visit} onAdd={(name, base) => addItems([{ name, base, baseAmount: 1, amount: 1, unit: "quick" }])} />
+        : <FoodPicker startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)}
+            recipes={(term) => <Recipes term={term} query={`?${slot.query}`} />}
+            tools={<div className="mt-3 grid grid-cols-3 gap-2">
+              {([["scan=food", "Fotografieren", Camera], ["paste=1", "Text einfügen", ClipboardPaste], ["quick=1", "Nur Kalorien", Calculator]] as const).map(([to, label, Icon]) => (
+                <Button key={to} asChild variant="secondary" className={TILE}><Link to={`/add?${to}&${slot.query}`}><Icon strokeWidth={1.5} />{label}</Link></Button>
+              ))}
+            </div>} />}
     </Page>
   );
 }

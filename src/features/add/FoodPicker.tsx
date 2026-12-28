@@ -1,4 +1,4 @@
-import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ChevronRight, ScanBarcode, Search } from "lucide-react";
@@ -45,15 +45,15 @@ const List = ({ foods, onPick }: { foods: Food[]; onPick: (f: Food) => void }) =
   <ul className="rounded-2xl border bg-card px-4">{foods.map((f) => <FoodRow key={f.id} food={f} onPick={onPick} />)}</ul>
 );
 
-type Tab = "recent" | "favorite" | "own";
-const EMPTY: Record<Tab, [string, string]> = {
+type Tab = "recent" | "favorite" | "own" | "recipes";
+const EMPTY: Record<Exclude<Tab, "recipes">, [string, string]> = {
   recent: ["Noch nichts eingetragen", "Suche oben ein Lebensmittel oder scanne einen Barcode"],
   favorite: ["Noch keine Favoriten", "Tippe bei einem Lebensmittel auf den Stern"],
   own: ["Noch keine eigenen Lebensmittel", "Lege an, was in keiner Datenbank steht"],
 };
 
 /** Suchen, scannen oder anlegen. Das gewählte Lebensmittel ist beim Aufruf von onPick bereits gespeichert. */
-export function FoodPicker({ onPick, startScan = false, focusSearch = false, scanKey }: { onPick: (f: Food) => void; startScan?: boolean; focusSearch?: boolean; scanKey?: string }) {
+export function FoodPicker({ onPick, startScan = false, focusSearch = false, scanKey, tools, recipes }: { onPick: (f: Food) => void; /** Weitere Wege, unter der Suche */ tools?: ReactNode; recipes?: (term: string) => ReactNode; startScan?: boolean; focusSearch?: boolean; scanKey?: string }) {
   const settings = useSettings();
   const [view, setView] = useState<"list" | "scan" | "create">(startScan ? "scan" : "list");
   const [q, setQ] = useState("");
@@ -136,12 +136,14 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
       </div>
 
       {!term ? (
-        <div className="mt-4">
-          <Choice<Tab> label="Schnellauswahl" value={tab} onChange={setTab} options={[{ value: "recent", label: "Zuletzt" }, { value: "favorite", label: "Favoriten" }, { value: "own", label: "Eigene" }]} />
-          <div className="mt-3">{local && (local.length ? <List foods={local} onPick={onPick} /> : <NoticeEmpty title={EMPTY[tab][0]}>{EMPTY[tab][1]}</NoticeEmpty>)}</div>
-        </div>
+        <>
+          {tools}
+          <div className="mb-3 mt-6"><Choice<Tab> wide hideLabel label="Schnellauswahl" value={tab} onChange={setTab} options={[{ value: "recent", label: "Zuletzt" }, { value: "favorite", label: "Favoriten" }, { value: "own", label: "Eigene" }, ...(recipes ? [{ value: "recipes" as const, label: "Rezepte" }] : [])]} /></div>
+          {tab === "recipes" ? recipes?.("") : local && (local.length ? <List foods={local} onPick={onPick} /> : <NoticeEmpty title={EMPTY[tab][0]}>{EMPTY[tab][1]}</NoticeEmpty>)}
+        </>
       ) : (
         <>
+          {recipes?.(term)}
           {!!local?.length && <Section title="Schon benutzt" className="mt-4"><List foods={local} onPick={onPick} /></Section>}
           {basics.length > 0 && <Section title="Grundnahrungsmittel" className="mt-4"><List foods={basics} onPick={pick} /></Section>}
           <Section title="Produkte" className="mt-4">
@@ -160,7 +162,7 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
           </Section>
         </>
       )}
-      <TextButton className="mt-4" onClick={() => setView("create")}>Eigenes Lebensmittel anlegen</TextButton>
+      {(term || tab === "own") && <TextButton className="mt-2" onClick={() => setView("create")}>Eigenes Lebensmittel anlegen</TextButton>}
     </>
   );
 }

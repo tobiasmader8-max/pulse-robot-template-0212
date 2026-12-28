@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, ImageUp } from "lucide-react";
 import { Link } from "react-router-dom";
-import { Field, Hint, NoticeEmpty } from "@/components/kit";
+import { Card, Field, Hint, NoticeEmpty, TILE } from "@/components/kit";
 import { ItemRows, toRows, type Row } from "@/components/ItemRows";
 import { Button } from "@/components/ui/button";
 import { AI, AiError, aiErrorText, aiOrder, estimateAny, toJpeg, type AiFailure, type AiId } from "@/lib/ai";
@@ -75,15 +75,6 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
   return (
     <div className="grid gap-3">
       {photo && <img src={photo} alt="Dein Foto" className="max-h-72 w-full rounded-2xl object-cover" />}
-      <div className="flex gap-2">
-        <Button className="h-12 flex-1" variant={photo ? "secondary" : "default"} disabled={!!busy} onClick={() => camera.current?.click()}><Camera strokeWidth={1.5} />{photo ? "Neues Foto" : "Foto aufnehmen"}</Button>
-        <Button className="h-12 flex-1" variant="secondary" disabled={!!busy} onClick={() => library.current?.click()}><ImageUp strokeWidth={1.5} />Foto wählen</Button>
-      </div>
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-      <input ref={library} type="file" accept="image/*" hidden data-testid="food-image" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
-      <Field label="Angabe zum Essen, optional" placeholder="200 g Reis, in Butter gebraten" value={note} onChange={(e) => setNote(e.target.value)} />
-      {photo && !busy && <Button variant="secondary" className="h-12" onClick={() => void analyse(photo)}>{rows ? "Neu schätzen" : "Schätzen"}</Button>}
-
       <div aria-live="polite">
         {busy && <Hint>{AI[busy].label} schätzt die Nährwerte</Hint>}
         {!busy && error !== undefined && (
@@ -100,6 +91,17 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
       </div>
 
       {!busy && !!rows?.length && <ItemRows rows={rows} setRows={(c) => setRows((old) => c(old ?? []))} note="geschätzt" onAdd={onAdd} />}
+
+      <Card className="grid gap-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Button className={TILE} variant={photo ? "secondary" : "default"} disabled={!!busy} onClick={() => camera.current?.click()}><Camera strokeWidth={1.5} />{photo ? "Neues Foto" : "Foto aufnehmen"}</Button>
+        <Button className={TILE} variant="secondary" disabled={!!busy} onClick={() => library.current?.click()}><ImageUp strokeWidth={1.5} />Foto wählen</Button>
+      </div>
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={library} type="file" accept="image/*" hidden data-testid="food-image" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
+      <Field label="Angabe zum Essen, optional" placeholder="200 g Reis, in Butter gebraten" value={note} onChange={(e) => setNote(e.target.value)} />
+      {photo && !busy && <Button variant="secondary" className="h-12" onClick={() => void analyse(photo)}>{rows ? "Neu schätzen" : "Schätzen"}</Button>}
+      </Card>
     </div>
   );
 }

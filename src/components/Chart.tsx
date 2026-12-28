@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Fold } from "./kit";
 
 export const CW = 360, CH = 200;
 const PAD = { l: 40, r: 8, t: 12, b: 24 };
@@ -44,10 +45,10 @@ export function Chart({ label, ticks, tickText, slots, xLabels, children, tip, t
         {children(y, x, shown)}
         {xLabels.map((l) => <text key={l.x} x={x(l.x)} y={CH - 6} textAnchor={l.x < 0.03 ? "start" : l.x > 0.97 ? "end" : "middle"} className="fill-muted-foreground text-[12px]">{l.text}</text>)}
       </svg>
-      <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Als Tabelle</summary>
-        <table className="w-full text-sm tabular-nums"><thead><tr>{table.head.map((h, i) => <th key={h} className={`py-2 font-medium ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+      <Fold title="Als Tabelle" className="text-sm font-medium">
+        <table className="w-full text-sm font-normal tabular-nums"><thead><tr>{table.head.map((h, i) => <th key={h} className={`py-2 font-medium ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
           <tbody>{table.rows.map((r) => <tr key={r[0]} className="border-t">{r.map((c, i) => <td key={i} className={`py-2 ${i ? "text-right" : ""}`}>{c}</td>)}</tr>)}</tbody></table>
-      </details>
+      </Fold>
     </figure>
   );
 }

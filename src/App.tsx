@@ -11,15 +11,18 @@ import { ActivityPage } from "@/features/activity/ActivityPage";
 import { DiaryPage } from "@/features/diary/DiaryPage";
 import { EntryPage, FoodPage } from "@/features/product/FoodPage";
 import { OwnFoodPage } from "@/features/product/OwnFoodForm";
+import RecipesPage from "@/features/recipes/RecipesPage";
 import { useSettings } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
 
-const BodyPage = lazy(() => import("@/features/body/BodyPage"));
-const StatsPage = lazy(() => import("@/features/stats/StatsPage"));
+const loadBody = () => import("@/features/body/BodyPage"), loadStats = () => import("@/features/stats/StatsPage");
+const BodyPage = lazy(loadBody);
+const StatsPage = lazy(loadStats);
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
-const RecipesPage = lazy(() => import("@/features/recipes/RecipesPage"));
 const RecipeEditor = lazy(() => import("@/features/recipes/RecipeEditor"));
 const RecipePage = lazy(() => import("@/features/recipes/RecipePage"));
+
+const PAGES = { "/": <DiaryPage />, "/recipes": <RecipesPage />, "/body": <BodyPage />, "/stats": <StatsPage /> };
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60 * 60_000, retry: false, refetchOnWindowFocus: false } },
@@ -39,22 +42,24 @@ function Content() {
   useEffect(() => {
     if (settings === null) void ensureDefaults();
   }, [settings]);
+  // Damit beim Wischen die Nachbarseite sofort da ist. Ohne Netz lädt der Tab beim Öffnen erneut.
+  useEffect(() => { void Promise.all([loadBody(), loadStats()]).catch(() => undefined); }, []);
   if (!settings) return null;
   return (
     <Suspense fallback={null}>
         <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<DiaryPage />} />
+          <Route element={<AppShell pages={PAGES} />}>
+            <Route index element={null} />
             <Route path="add" element={<AddPage />} />
             <Route path="food/:id" element={<FoodPage />} />
             <Route path="entry/:id" element={<EntryPage />} />
             <Route path="own/:id" element={<OwnFoodPage />} />
             <Route path="activity" element={<ActivityPage />} />
-            <Route path="recipes" element={<RecipesPage />} />
+            <Route path="recipes" element={null} />
             <Route path="recipes/:id" element={<RecipePage />} />
             <Route path="recipes/:id/edit" element={<RecipeEditor />} />
-            <Route path="body" element={<BodyPage />} />
-            <Route path="stats" element={<StatsPage />} />
+            <Route path="body" element={null} />
+            <Route path="stats" element={null} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

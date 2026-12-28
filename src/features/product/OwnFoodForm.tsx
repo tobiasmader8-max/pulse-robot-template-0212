@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, TextButton, useBack } from "@/components/kit";
+import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, TextButton, useBack } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { normalizeBarcode } from "@/lib/barcode";
 import { db, newId, saveFood, type Food } from "@/lib/db";
@@ -27,7 +27,7 @@ export function OwnFoodForm({ initial, onSaved, onCancel }: { initial: Partial<F
   const [n, setN] = useState<Nutrients>(initial.per100 ?? {});
   const [serving, setServing] = useState(initial.servings?.[0]?.amount);
   const [error, setError] = useState<string>();
-  const input = (k: NutrientKey) => <NumField key={k} label={metaOf(k).label} suffix={metaOf(k).unit} value={n[k]} onValue={(v) => setN((old) => ({ ...old, [k]: v }))} />;
+  const input = (k: NutrientKey) => <NumField row key={k} label={metaOf(k).label} suffix={metaOf(k).unit} value={n[k]} onValue={(v) => setN((old) => ({ ...old, [k]: v }))} />;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,12 +58,13 @@ export function OwnFoodForm({ initial, onSaved, onCancel }: { initial: Partial<F
         <Choice<"g" | "ml"> label="Die Nährwerte gelten je" value={basis} onChange={setBasis} options={[{ value: "g", label: "100 g" }, { value: "ml", label: "100 ml" }]} />
         <NumField label="Portionsgröße, optional" suffix={basis} value={serving} onValue={setServing} />
       </Card>
-      <Card className="grid gap-3">
-        <h2 className="font-semibold">Nährwerte je 100 {basis}</h2>
-        <Hint>Was nicht auf der Packung steht, einfach leer lassen</Hint>
-        {MAIN_KEYS.map(input)}
-        <details><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Vitamine und Mineralstoffe</summary><div className="grid gap-3">{MICRO_KEYS.map(input)}</div></details>
-      </Card>
+      <Section title={`Nährwerte je 100 ${basis}`} className="mt-2">
+        <Card className="divide-y py-1">
+          {MAIN_KEYS.map(input)}
+          <Fold title="Vitamine und Mineralstoffe"><div className="divide-y border-t">{MICRO_KEYS.map(input)}</div></Fold>
+        </Card>
+        <div className="mt-2"><Hint>Was nicht auf der Packung steht, einfach leer lassen</Hint></div>
+      </Section>
       {error && <Hint tone="warn">{error}</Hint>}
       <Button type="submit" className="h-12 text-base">Speichern</Button>
       <TextButton onClick={onCancel}>Abbrechen</TextButton>
