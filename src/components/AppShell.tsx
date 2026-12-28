@@ -3,6 +3,7 @@ import { BarChart3, BookOpen, Soup, Weight } from "lucide-react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { QuickMenu } from "@/components/QuickMenu";
 import { useTabSwipe } from "@/components/tab-swipe";
+import { useKeyboard } from "@/components/use-keyboard";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -16,6 +17,7 @@ const PATHS = TABS.map((t) => t.to);
 /** pages: Inhalt der vier Tabs, je Adresse. Alles andere kommt aus den Routen. */
 export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
   const { pathname } = useLocation();
+  const typing = useKeyboard();
   const { box, index, peek, going } = useTabSwipe(PATHS, pathname);
   // Ein geöffnetes Rezept gehört in der Leiste weiter zu Rezepte.
   const active = going ?? TABS.findIndex((t) => pathname === t.to || (t.to !== "/" && pathname.startsWith(`${t.to}/`)));
@@ -31,7 +33,7 @@ export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
           ))}
         </div>
       )}
-      <nav aria-label="Hauptnavigation" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.75rem))]">
+      <nav aria-label="Hauptnavigation" className={cn("pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[max(0.75rem,calc(env(safe-area-inset-bottom)-0.75rem))]", typing && "hidden")}>
         <div className="pointer-events-auto relative mx-auto grid max-w-md grid-cols-[1fr_1fr_3.5rem_1fr_1fr] p-1">
           {/* Eigene Ebene: Das Glas darf die Symbole des Schnellmenüs nicht einschließen, sonst sehen sie den Inhalt dahinter nicht. */}
           <div aria-hidden className="glass absolute inset-0 -z-10 rounded-[2rem]" />

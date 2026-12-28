@@ -71,6 +71,22 @@ export function FoodPicker({ onPick, startScan = false, focusSearch = false, sca
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => { if (focusSearch && view === "list") field.current?.focus({ preventScroll: true }); }, [focusSearch, scanKey, view]);
 
+  // Wer durch die Treffer scrollt, tippt nicht mehr: Tastatur schließen.
+  useEffect(() => {
+    let y = 0;
+    const start = (e: TouchEvent) => { y = e.touches[0].clientY; };
+    const move = (e: TouchEvent) => {
+      const el = field.current;
+      if (el && el === document.activeElement && e.target !== el && Math.abs(e.touches[0].clientY - y) > 10) el.blur();
+    };
+    document.addEventListener("touchstart", start, { passive: true });
+    document.addEventListener("touchmove", move, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", start);
+      document.removeEventListener("touchmove", move);
+    };
+  }, []);
+
   const term = useDeferredValue(q.trim());
   const remote = useDebounced(q.trim(), 700);
   const enabled = remote.length >= 3 && remote === q.trim();
