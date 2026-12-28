@@ -45,6 +45,7 @@ export default function StatsPage() {
             <p className="text-5xl font-semibold leading-none">{n ? fmt(kcal) : "–"}<span className="ml-2 text-base font-normal text-muted-foreground">kcal am Tag</span></p>
             <p className="mt-3 text-sm text-muted-foreground">{n ? `Schnitt aus ${n} ${n === 1 ? "erfasstem Tag" : "erfassten Tagen"}, ${fmt(Math.abs(kcal - budget))} kcal ${kcal > budget ? "über" : "unter"} dem Ziel` : "Noch kein vollständiger Tag"}{partly > 0 && `, ${partly} ${partly === 1 ? "unvollständiger" : "unvollständige"} nicht mitgezählt`}</p>
             <div className="mt-4">
+              <p className="mb-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm bg-needle" />Heute</span><span className="flex items-center gap-2"><span aria-hidden className="w-4 border-t-2 border-dashed border-foreground" />Ziel</span>{partly > 0 && <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />Unvollständig</span>}</p>
               <Chart key={range} label="Kalorien pro Tag" ticks={ticks} tickText={(v) => fmt(v)} slots={rows.map((_, i) => ({ x: (i + 0.5) * band }))}
                 xLabels={rows.map((r, i) => ({ x: (i + 0.5) * band, text: range === 7 ? formatDate(r.date, "EEEEEE") : formatDate(r.date, "d.M."), i })).filter(({ i }) => range === 7 || i % 7 === 1)}
                 tip={(i) => <><span className="font-semibold">{rows[i].total ? `${fmt(rows[i].total!.kcal ?? 0)} kcal` : "Nichts erfasst"}</span> am {formatDate(rows[i].date, "EEEE, d. MMMM")}<br /><span className="text-muted-foreground">Ziel {fmt(rows[i].budget)} kcal{rows[i].total && rows[i].partly && ", nicht alles eingetragen"}</span></>}
@@ -60,7 +61,6 @@ export default function StatsPage() {
                   </>
                 )}
               </Chart>
-              <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm bg-needle" />Heute</span><span className="flex items-center gap-2"><span aria-hidden className="w-4 border-t-2 border-dashed border-foreground" />Ziel</span>{partly > 0 && <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />Unvollständig</span>}</p>
             </div>
           </Card>
           <div className="mt-3 grid grid-cols-2 gap-3">

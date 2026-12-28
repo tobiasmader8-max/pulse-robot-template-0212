@@ -26,7 +26,7 @@ export default function RecipesPage() {
   if (!all) return null;
   const recipes = all.filter((r) => r.kind === "recipe"), meals = all.filter((r) => r.kind === "meal");
   return (
-    <Page title="Rezepte" action={<Link to="/recipes/new/edit" className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"><Plus className="size-4" strokeWidth={1.5} />Neu</Link>}>
+    <Page title="Rezepte" action={<Link to="/recipes/new/edit" aria-label="Neues Rezept" className="-mr-3 grid size-11 place-items-center rounded-lg"><Plus className="size-6" strokeWidth={1.5} /></Link>}>
       {all.length === 0 && <NoticeEmpty title="Noch keine Rezepte">Ein Rezept rechnet die Nährwerte pro Portion aus. Eine Mahlzeit merkt sich, was du oft zusammen isst.</NoticeEmpty>}
       {recipes.length > 0 && <Section title="Rezepte zum Kochen" className="mt-2"><List items={recipes} /></Section>}
       {meals.length > 0 && <Section title="Gespeicherte Mahlzeiten"><List items={meals} /></Section>}

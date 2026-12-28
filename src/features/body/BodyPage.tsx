@@ -77,7 +77,7 @@ export default function BodyPage() {
     <Page title="Körper" action={<button type="button" aria-label="Neue Messung" onClick={() => setAdding(true)} className="-mr-3 grid size-11 place-items-center rounded-lg"><Plus className="size-6" strokeWidth={1.5} /></button>}>
       <Dialog open={adding} onOpenChange={setAdding}>
         {/* Weit oben, damit die Tastatur das Fenster nicht verdeckt */}
-        <DialogContent className="top-[calc(env(safe-area-inset-top)+4rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-sm translate-y-0 overflow-y-auto rounded-2xl bg-card p-4 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2">
+        <DialogContent className="top-[calc(env(safe-area-inset-top)+4rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-sm translate-y-0 overflow-y-auto glass rounded-2xl p-4 [--glass-fill:0.86] data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2">
           <DialogTitle className="pr-8">Neue Messung</DialogTitle>
           <DialogDescription className="sr-only">Gewicht und auf Wunsch Körpermaße eintragen</DialogDescription>
           <EntryForm all={all} today={today} onSaved={() => setAdding(false)} />
@@ -109,9 +109,9 @@ export default function BodyPage() {
         <Section title="Letzte Messungen">
           <ul className="rounded-2xl border bg-card px-4">
             {[...all].reverse().slice(0, 10).map((m) => (
-              <li key={m.date} className="-mr-2 flex min-h-14 items-center gap-3 border-b last:border-0">
+              <li key={m.date} className="flex min-h-14 items-center gap-3 border-b last:border-0">
                 <span className="flex-1">{formatDate(m.date)}<span className="block text-sm text-muted-foreground">{[m.weight && `${fmt(m.weight, 1)} kg`, ...BODY_KEYS.map((k) => m[k] && `${LABEL[k]} ${fmt(m[k]!, 1)} cm`)].filter(Boolean).join(", ")}</span></span>
-                <button type="button" aria-label={`Messung vom ${formatDate(m.date)} löschen`} className="grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={async () => {
+                <button type="button" aria-label={`Messung vom ${formatDate(m.date)} löschen`} className="-mr-3 grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={async () => {
                   await db.measurements.delete(m.date);
                   await refreshTargets();
                   toast("Messung gelöscht", { action: { label: "Rückgängig", onClick: () => void db.measurements.put(m).then(refreshTargets) } });

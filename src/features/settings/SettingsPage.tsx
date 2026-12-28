@@ -98,7 +98,7 @@ export default function SettingsPage() {
         <Button variant="outline" className="h-12 w-full text-destructive" onClick={() => setConfirm({ title: "Wirklich alles löschen?", text: "Tagebuch, Rezepte, Messungen und Einstellungen verschwinden endgültig von diesem Gerät.", action: "Alles löschen", run: wipe })}>Alle Daten löschen</Button>
       </Section>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(undefined)}>
-        <AlertDialogContent className="max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">
+        <AlertDialogContent className="glass [--glass-fill:0.86] max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">
           <AlertDialogHeader><AlertDialogTitle>{confirm?.title}</AlertDialogTitle><AlertDialogDescription>{confirm?.text}</AlertDialogDescription></AlertDialogHeader>
           <AlertDialogFooter className="gap-2"><AlertDialogCancel className="h-12">Abbrechen</AlertDialogCancel><AlertDialogAction className="h-12" onClick={() => void confirm?.run().catch(() => toast.error("Das hat nicht geklappt, deine Daten sind unverändert"))}>{confirm?.action}</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
