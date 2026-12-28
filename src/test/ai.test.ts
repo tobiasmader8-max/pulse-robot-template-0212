@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AiError, estimate, loadModels, parseAnswer, sortModels, type AiId } from "@/lib/ai";
+import { AiError, aiOrder, estimate, estimateAny, loadModels, parseAnswer, sortModels, type AiId } from "@/lib/ai";
 import { exportJson, importBackup, parseBackup } from "@/lib/backup";
 import { db } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
@@ -36,7 +36,7 @@ describe("Antworten lesen", () => {
 describe("Anbieter", () => {
   it("Gemini", async () => {
     const m = mock(reply(200, { candidates: [{ content: { parts: [{ text: "denke", thought: true }, { text: good }] } }] }));
-    expect(await estimate("gemini", { key: "k", model: "gemini-x" }, "QUJD", "mit Butter")).toHaveLength(1);
+    expect(await estimate("gemini", { key: "k", model: "gemini-x" }, { jpeg: "QUJD", note: "mit Butter" })).toHaveLength(1);
     const { url, headers, body } = m.sent();
     expect(url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-x:generateContent");
     expect(headers["x-goog-api-key"]).toBe("k");
@@ -45,13 +45,13 @@ describe("Anbieter", () => {
   });
   it("Claude", async () => {
     const m = mock(reply(200, { content: [{ type: "thinking", thinking: "" }, { type: "text", text: good }] }));
-    expect(await estimate("anthropic", { key: "k", model: "c" }, "QUJD")).toHaveLength(1);
+    expect(await estimate("anthropic", { key: "k", model: "c" }, { jpeg: "QUJD" })).toHaveLength(1);
     expect(m.sent().headers).toMatchObject({ "x-api-key": "k", "anthropic-dangerous-direct-browser-access": "true" });
     expect(m.sent().body.output_config.format.type).toBe("json_schema");
   });
   it.each(["groq", "openrouter", "openai"] as AiId[])("%s, auch ohne JSON-Modus", async (id) => {
     const m = mock(reply(400, { error: { message: "json mode not supported" } }), reply(200, { choices: [{ message: { content: good } }] }));
-    expect(await estimate(id, { key: "k", model: "m" }, "QUJD")).toHaveLength(1);
+    expect(await estimate(id, { key: "k", model: "m" }, { jpeg: "QUJD" })).toHaveLength(1);
     expect(m.sent(0).headers.authorization).toBe("Bearer k");
     expect(m.sent(0).body.response_format).toBeDefined();
     expect(m.sent(1).body.response_format).toBeUndefined();
@@ -102,4 +102,55 @@ it("Schlüssel stehen nicht im Backup und überleben das Einspielen", async () =
   expect(json).not.toContain("geheim");
   await importBackup(parseBackup(json)!);
   expect(await db.settings.get("me")).toMatchObject({ ai, usdaKey: "geheim-456" });
+});
+
+describe("Nächster Anbieter", () => {
+  const k = { key: "k", model: "m" };
+  const ai = { active: "groq" as const, keys: { gemini: k, groq: k, openai: k } };
+  const ok = () => reply(200, { choices: [{ message: { content: good } }] });
+  const go = async (signal = new AbortController().signal) => {
+    const tried: AiId[] = [];
+    const res = await estimateAny(ai, { jpeg: "QUJD" }, signal, (id) => tried.push(id));
+    return { ...res, tried };
+  };
+  it("beginnt mit dem gewählten und nimmt nur eingerichtete", () => {
+    expect(aiOrder(ai)).toEqual(["groq", "gemini", "openai"]);
+    expect(aiOrder({ active: "anthropic", keys: { groq: k } })).toEqual(["groq"]);
+    expect(aiOrder()).toEqual([]);
+  });
+  it("bleibt beim ersten, wenn er antwortet", async () => {
+    const { f } = mock(ok());
+    expect(await go()).toMatchObject({ id: "groq", failed: [], tried: ["groq"] });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+  it("geht bei ungültigem Schlüssel und Limit weiter", async () => {
+    mock(reply(401, {}), reply(429, {}), ok());
+    const res = await go();
+    expect(res).toMatchObject({ id: "openai", tried: ["groq", "gemini", "openai"] });
+    expect(res.items).toHaveLength(1);
+    expect(res.failed.map((x) => [x.id, (x.error as AiError).kind])).toEqual([["groq", "auth"], ["gemini", "limit"]]);
+  });
+  it("nennt alle Gründe, wenn keiner antwortet", async () => {
+    mock(reply(401, {}), reply(503, {}), reply(429, {}));
+    const res = await go();
+    expect(res.items).toBeUndefined();
+    expect(res.failed.map((x) => (x.error as AiError).kind)).toEqual(["auth", "server", "limit"]);
+  });
+  it("fragt nach einem Abbruch niemanden mehr", async () => {
+    const ctrl = new AbortController();
+    const f = vi.fn<typeof fetch>().mockImplementation(async () => { ctrl.abort(); throw new DOMException("x", "AbortError"); });
+    vi.stubGlobal("fetch", f);
+    await expect(go(ctrl.signal)).rejects.toBeDefined();
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+it("schickt eingefügten Text ohne Bild und lässt fehlende Werte weg", async () => {
+  for (const [id, wrap] of [["gemini", (t: string) => ({ candidates: [{ content: { parts: [{ text: t }] } }] })], ["anthropic", (t: string) => ({ content: [{ text: t }] })], ["groq", (t: string) => ({ choices: [{ message: { content: t } }] })]] as const) {
+    const { sent } = mock(reply(200, wrap('{"items":[{"name":"Döner","grams":350,"kcal":200,"protein":-1}]}')));
+    expect((await estimate(id, { key: "k", model: "m" }, { text: "Döner 700 kcal" }))[0].base).toEqual({ kcal: 200 });
+    const body = JSON.stringify(sent().body);
+    expect(body).toContain("Döner 700 kcal");
+    expect(body).not.toMatch(/image\/jpeg|image_url|"image"/);
+  }
 });

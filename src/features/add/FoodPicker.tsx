@@ -53,7 +53,7 @@ const EMPTY: Record<Tab, [string, string]> = {
 };
 
 /** Suchen, scannen oder anlegen. Das gewählte Lebensmittel ist beim Aufruf von onPick bereits gespeichert. */
-export function FoodPicker({ onPick, startScan = false, scanKey }: { onPick: (f: Food) => void; startScan?: boolean; scanKey?: string }) {
+export function FoodPicker({ onPick, startScan = false, focusSearch = false, scanKey }: { onPick: (f: Food) => void; startScan?: boolean; focusSearch?: boolean; scanKey?: string }) {
   const settings = useSettings();
   const [view, setView] = useState<"list" | "scan" | "create">(startScan ? "scan" : "list");
   const [q, setQ] = useState("");
@@ -68,6 +68,8 @@ export function FoodPicker({ onPick, startScan = false, scanKey }: { onPick: (f:
   }, []);
   const [usdaFor, setUsdaFor] = useState<string>();
   useEffect(() => { setView(startScan ? "scan" : "list"); setMissing(undefined); }, [startScan, scanKey]);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (focusSearch && view === "list") field.current?.focus({ preventScroll: true }); }, [focusSearch, scanKey, view]);
 
   const term = useDeferredValue(q.trim());
   const remote = useDebounced(q.trim(), 700);
@@ -128,7 +130,7 @@ export function FoodPicker({ onPick, startScan = false, scanKey }: { onPick: (f:
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search aria-hidden className="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
-          <Input type="search" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen" autoComplete="off" autoCorrect="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} className="h-12 rounded-lg bg-card pl-10 text-base md:text-base" />
+          <Input ref={field} type="search" aria-label="Lebensmittel suchen" placeholder="Lebensmittel suchen" autoComplete="off" autoCorrect="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} className="h-12 rounded-lg bg-card pl-10 text-base md:text-base" />
         </div>
         <Button className="size-12 shrink-0" aria-label="Barcode scannen" onClick={() => setView("scan")}><ScanBarcode className="!size-5" strokeWidth={1.5} /></Button>
       </div>

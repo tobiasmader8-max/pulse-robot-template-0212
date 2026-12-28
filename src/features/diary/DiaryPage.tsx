@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { Card, Choice, Meter, Page, Section, TextButton } from "@/components/kit";
 import { NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, countsSport, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
-import { DAY_SHORT, DAY_TYPES, fmt, nutrientsOf, sum, targetFor, type DayType } from "@/lib/nutrition";
+import { addEntries, db, MEAL_LABEL, MEALS, newId, useSettings, useTargets, type Day, type Entry, type Item, type Meal } from "@/lib/db";
+import { dayGoal } from "@/lib/goal";
+import { DAY_SHORT, DAY_TYPES, fmt, nutrientsOf, sum } from "@/lib/nutrition";
 import { DayScale } from "./DayScale";
 
 export const amountText = (e: Item) =>
@@ -32,7 +33,7 @@ export function DiaryPage() {
     entries: await db.entries.where("date").equals(date).sortBy("createdAt"),
     before: await db.entries.where("date").equals(addDays(date, -1)).sortBy("createdAt"),
     activities: await db.activities.where("date").equals(date).sortBy("createdAt"),
-    type: (await db.days.get(date))?.type ?? ("rest" as DayType),
+    type: (await db.days.get(date))?.type,
   }), [date]);
   const day = useMemo(() => {
     const entries = data?.entries ?? [];
@@ -40,13 +41,12 @@ export function DiaryPage() {
     const kcal = Object.fromEntries(MEALS.map((m) => [m, sum(byMeal[m].map(nutrientsOf)).total.kcal ?? 0])) as Record<Meal, number>;
     return { byMeal, kcal, total: sum(entries.map(nutrientsOf)) };
   }, [data]);
-  const target = targets && targetFor(targets, date, data?.type);
-  if (!data || !settings || !target) return null;
+  const goal = data && settings && targets && dayGoal(targets, date, data.type, data.activities, settings);
+  if (!data || !settings || !goal) return null;
+  const { target, budget, sport } = goal;
 
   const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true });
   const burned = data.activities.reduce((a, x) => a + x.kcal, 0);
-  const sportCounts = countsSport(settings, target.typed);
-  const budget = target.kcal + (sportCounts ? burned : 0);
   const eaten = day.total.total.kcal ?? 0;
   const left = budget - eaten;
   const unknownKcal = day.total.count - (day.total.known.kcal ?? 0);
@@ -74,14 +74,15 @@ export function DiaryPage() {
         {date !== today && <TextButton className="ml-auto mr-0" onClick={() => setDate(today)}>Zu heute</TextButton>}
       </div>
 
-      {target.typed && <div className="mt-1"><Choice<DayType> label="Tagesart" value={data.type} onChange={(type) => void db.days.put({ date, type })} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] }))} /></div>}
+      {target.typed && <div className="mt-1"><Choice<Day["type"]> label="Tagesart" value={goal.type} onChange={(type) => void db.days.put({ date, type })} options={[...DAY_TYPES.map((t) => ({ value: t, label: DAY_SHORT[t] })), ...(goal.hasFit ? [{ value: "fit" as const, label: "FIT" }] : [])]} /></div>}
       <Card className="mt-3">
         <p className="text-5xl font-semibold leading-none">{fmt(Math.abs(left))}<span className="ml-2 text-base font-normal text-muted-foreground">kcal {left >= 0 ? "übrig" : "drüber"}</span></p>
         <DayScale meals={day.kcal} budget={budget} />
-        <Link to={`/settings?tag=${data.type}`} className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
-          {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{burned > 0 && sportCounts && ` + ${fmt(burned)} Sport`}
+        <Link to={`/settings?tag=${goal.type}`} className="flex min-h-11 items-center rounded-lg text-sm tabular-nums text-muted-foreground">
+          {fmt(eaten)} gegessen, Ziel {fmt(target.kcal)}{sport > 0 && ` + ${fmt(sport)} Sport`}
         <ChevronRight aria-hidden className="ml-1 size-4" strokeWidth={1.5} />
         </Link>
+        {goal.training > 0 && <p className="mb-2 text-sm tabular-nums text-muted-foreground">{goal.base.typed ? "Pausetag" : "Ziel"} {fmt(goal.base.kcal)} + Training {fmt(goal.training)}</p>}
         {unknownKcal > 0 && <p className="mt-1 text-sm">{unknownKcal === 1 ? "Ein Eintrag hat" : `${unknownKcal} Einträge haben`} keine Kalorienangabe und {unknownKcal === 1 ? "fehlt" : "fehlen"} in der Summe</p>}
         <div className="mt-2 grid gap-3">
           <Meter label="Kohlenhydrate" value={day.total.total.carbs ?? 0} max={target.carbs} />

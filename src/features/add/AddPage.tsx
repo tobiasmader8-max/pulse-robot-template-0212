@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Camera } from "lucide-react";
+import { Camera, ClipboardPaste } from "lucide-react";
 import { toast } from "sonner";
 import { Card, Choice, Field, NumField, Page, Section, TextButton } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, db, isMeal, MEAL_LABEL, MEALS, mealByTime, type Meal } from "@/lib/db";
+import { addEntries, db, isMeal, MEAL_LABEL, MEALS, mealByTime, type Item, type Meal } from "@/lib/db";
 import type { Nutrients } from "@/lib/nutrition";
 import { FoodPicker } from "./FoodPicker";
+import { PasteFood } from "./PasteFood";
 import { PhotoFood } from "./PhotoFood";
 
 /** Mahlzeit und Tag stehen in der Adresse, damit Zurück und Neuladen sie behalten. */
@@ -57,21 +58,25 @@ export function AddPage() {
   const navigate = useNavigate();
   const [quick, setQuick] = useState(false);
   const recipes = useLiveQuery(() => db.recipes.orderBy("updatedAt").reverse().limit(5).toArray());
-  const scan = params.get("scan");
+  const scan = params.get("scan"), paste = params.has("paste");
+  const addItems = async (items: Item[]) => {
+    await addEntries(items, slot.date, slot.meal);
+    toast(items.length === 1 ? `${items[0].name} eingetragen` : `${items.length} Lebensmittel eingetragen`);
+    navigate(slot.home);
+  };
   return (
     <Page title={MEAL_LABEL[slot.meal]} back={slot.home} action={<span className="text-sm text-muted-foreground">{relativeDay(slot.date, slot.today)}</span>}>
       <div className="mb-4"><MealChoice value={slot.meal} onChange={slot.setMeal} /></div>
       {scan ? (
         <div className="mb-4"><Choice label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Essen" }]} /></div>
-      ) : (
-        <Button asChild variant="secondary" className="mb-4 h-12 w-full"><Link to={`/add?scan=food&${slot.query}`}><Camera strokeWidth={1.5} />Essen fotografieren</Link></Button>
+      ) : !paste && (
+        <div className="mb-4 grid grid-cols-2 gap-2">
+          <Button asChild variant="secondary" className="h-12"><Link to={`/add?scan=food&${slot.query}`}><Camera strokeWidth={1.5} />Fotografieren</Link></Button>
+          <Button asChild variant="secondary" className="h-12"><Link to={`/add?paste=1&${slot.query}`}><ClipboardPaste strokeWidth={1.5} />Text einfügen</Link></Button>
+        </div>
       )}
-      {scan === "food" ? <PhotoFood key={slot.visit} onAdd={async (items) => {
-        await addEntries(items, slot.date, slot.meal);
-        toast(items.length === 1 ? `${items[0].name} eingetragen` : `${items.length} Lebensmittel eingetragen`);
-        navigate(slot.home);
-      }} /> : <FoodPicker startScan={!!scan} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)} />}
-      {!scan && (
+      {scan === "food" ? <PhotoFood key={slot.visit} onAdd={addItems} /> : paste ? <PasteFood key={slot.visit} onAdd={addItems} /> : <FoodPicker startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`)} />}
+      {!scan && !paste && (
         <>
           <Section title="Rezepte und Mahlzeiten">
             {recipes?.length ? (

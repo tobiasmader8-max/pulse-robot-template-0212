@@ -1,6 +1,6 @@
-import { todayISO } from "./dates";
-import { db, latestWeight, type Settings } from "./db";
-import { DAY_TYPES, PRESETS, targetRow, targetsFrom, type DayType, type GoalConfig, type Goals } from "./nutrition";
+import { todayISO, type ISODate } from "./dates";
+import { countsSport, db, latestWeight, type Activity, type Day, type Settings } from "./db";
+import { DAY_TYPES, KCAL_PER_G, PRESETS, targetFor, targetRow, targetsFrom, type DayType, type GoalConfig, type Goals, type TargetRow } from "./nutrition";
 
 /** Legt beim ersten Start die Startwerte an. Vorhandene Daten bleiben unberührt. */
 export async function ensureDefaults() {
@@ -38,4 +38,18 @@ export async function saveGoal(type: DayType, goal: GoalConfig, kg?: number) {
 export async function refreshTargets() {
   const goals = (await db.settings.get("me"))?.goals;
   if (goals && DAY_TYPES.some((t) => goals[t].mode === "kg")) await writeTargets(goals);
+}
+
+/** Ziel und Budget eines Tages. Bei "fit" gilt der Pausetag plus Verbrauch der hochgeladenen Trainings, als Kohlenhydrate. */
+export function dayGoal(rows: TargetRow[], date: ISODate, chosen: Day["type"] | undefined, activities: Activity[], settings: Settings) {
+  const kcal = (list: Activity[]) => list.reduce((a, x) => a + x.kcal, 0);
+  const fit = activities.filter((a) => a.fit);
+  const auto = chosen === "fit" && fit.length > 0;
+  const type: Day["type"] = auto ? "fit" : chosen === "fit" ? "rest" : (chosen ?? "rest");
+  const base = targetFor(rows, date, type === "fit" ? "rest" : type);
+  if (!base) return undefined;
+  const training = auto ? kcal(fit) : 0;
+  const target = { ...base, kcal: base.kcal + training, carbs: base.carbs + Math.round(training / KCAL_PER_G.carbs) };
+  const sport = countsSport(settings, base.typed) ? kcal(auto ? activities.filter((a) => !a.fit) : activities) : 0;
+  return { type, hasFit: fit.length > 0, base, training, target, sport, budget: target.kcal + sport };
 }

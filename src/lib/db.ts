@@ -47,12 +47,12 @@ export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodI
 export type Entry = Item & { id: string; date: ISODate; meal: Meal; createdAt: number };
 /** recipe = wird als Portion eingetragen, meal = trägt alle Zutaten einzeln ein */
 export type Recipe = { id: string; kind: "recipe" | "meal"; name: string; portions: number; items: Item[]; updatedAt: number };
-export type Activity = { id: string; date: ISODate; name: string; minutes?: number; kcal: number; createdAt: number };
+export type Activity = { id: string; date: ISODate; name: string; minutes?: number; kcal: number; createdAt: number; /** Aus einer FIT-Datei */ fit?: boolean };
 export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
 export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
-/** Gewählte Tagesart. Ohne Eintrag gilt der Pausetag. */
-export type Day = { date: ISODate; type: DayType };
+/** Gewählte Tagesart. Ohne Eintrag gilt der Pausetag. fit: Ziel aus hochgeladenem Training berechnen. */
+export type Day = { date: ISODate; type: DayType | "fit" };
 export type Settings = {
   id: "me";
   goals: Goals;

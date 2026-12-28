@@ -3,8 +3,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Hint, Meter, NoticeEmpty, Page, Section } from "@/components/kit";
 import { formatDate, lastDays, useToday } from "@/lib/dates";
-import { countsSport, db, useSettings, useTargets, type Entry } from "@/lib/db";
-import { fmt, fmtNutrient, metaOf, MICRO_KEYS, nutrientsOf, streak, sum, targetFor } from "@/lib/nutrition";
+import { db, useSettings, useTargets, type Entry } from "@/lib/db";
+import { dayGoal } from "@/lib/goal";
+import { fmt, fmtNutrient, metaOf, MICRO_KEYS, nutrientsOf, streak, sum } from "@/lib/nutrition";
 
 export default function StatsPage() {
   const today = useToday();
@@ -23,10 +24,9 @@ export default function StatsPage() {
   const byDay = new Map<string, Entry[]>();
   for (const e of data.entries) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
   const rows = days.map((date) => {
-    const t = targetFor(targets, date, data.types.get(date))!;
-    const sport = countsSport(settings, t.typed) ? data.activities.filter((a) => a.date === date).reduce((a, x) => a + x.kcal, 0) : 0;
+    const goal = dayGoal(targets, date, data.types.get(date), data.activities.filter((a) => a.date === date), settings)!;
     const entries = byDay.get(date);
-    return { date, target: t, budget: t.kcal + sport, total: entries && sum(entries.map(nutrientsOf)).total };
+    return { date, target: goal.target, budget: goal.budget, total: entries && sum(entries.map(nutrientsOf)).total };
   });
   const logged = rows.filter((r) => r.total);
   const n = logged.length;

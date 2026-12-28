@@ -84,7 +84,7 @@ export function AiCard({ ai }: { ai?: AiConfig }) {
         </form>
       )}
       {error !== undefined && <div><Hint tone="warn">{aiErrorText(error)}</Hint>{error instanceof AiError && error.detail && <p className="mt-1 break-words text-sm text-muted-foreground">{error.detail}</p>}</div>}
-      <Hint>Schlüssel bleiben auf diesem Gerät und kommen nicht ins Backup. Fotos gehen nur an den gewählten Anbieter.</Hint>
+      <Hint>Schlüssel bleiben auf diesem Gerät und kommen nicht ins Backup. Fotos gehen an den gewählten Anbieter. Klappt es dort nicht, gehen sie automatisch an den nächsten eingerichteten.</Hint>
     </Card>
   );
 }
