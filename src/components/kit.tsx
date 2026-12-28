@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { fmt, parseNum } from "@/lib/nutrition";
@@ -16,8 +16,10 @@ export function Page({ title, back, onBack, action, children, className }: {
 }) {
   const goBack = useBack(back);
   return (
-    <main className={cn("mx-auto max-w-lg px-4 pb-32 pt-[env(safe-area-inset-top)]", className)}>
-      <header className="flex min-h-14 items-center gap-1 py-2">
+    <main className={cn("mx-auto max-w-lg px-4 pb-32", className)}>
+      {/* Deckend und fest, damit Inhalt beim Scrollen nicht unter der Statusleiste durchscheint. */}
+      <header className="sticky top-0 z-30 -mx-4 bg-background px-4 pt-[env(safe-area-inset-top)]">
+        <div className="flex min-h-14 items-center gap-1 py-2">
         {(back || onBack) && (
           <button type="button" onClick={onBack ?? goBack} aria-label="Zurück" className="-ml-3 grid size-11 shrink-0 place-items-center rounded-lg">
             <ChevronLeft className="size-6" strokeWidth={1.5} />
@@ -25,6 +27,7 @@ export function Page({ title, back, onBack, action, children, className }: {
         )}
         <h1 className="min-w-0 flex-1 break-words text-2xl font-semibold leading-tight">{title}</h1>
         {action}
+        </div>
       </header>
       {children}
     </main>
@@ -84,26 +87,41 @@ export function NumField({ value, onValue, ...p }: { value: number | undefined; 
   );
 }
 
-export function Choice<T extends string | number>({ label, value, options, onChange, stacked }: {
-  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; stacked?: boolean;
+export function Choice<T extends string | number>({ label, value, options, onChange, stacked, hideLabel }: {
+  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; stacked?: boolean; hideLabel?: boolean;
 }) {
   const name = useId();
   return (
     <fieldset>
-      <legend className="mb-1 text-sm text-muted-foreground">{label}</legend>
-      <div className={cn(stacked ? "grid gap-2" : "grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1")}>
+      <legend className={hideLabel ? "sr-only" : "mb-1 text-sm text-muted-foreground"}>{label}</legend>
+      <div className={cn(stacked ? "grid gap-2" : "flex w-fit max-w-full rounded-lg bg-muted p-0.5")}>
         {options.map((o) => (
           <label key={o.value} className={cn(
             "relative cursor-pointer rounded-md transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
             stacked ? "flex min-h-14 flex-col justify-center rounded-lg border bg-card px-4 py-2 has-[:checked]:border-foreground"
-              : "grid min-h-11 place-items-center px-1 text-center text-sm font-medium text-muted-foreground has-[:checked]:bg-card has-[:checked]:text-foreground dark:has-[:checked]:bg-foreground/20")}>
-            <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+              : "grid min-h-8 min-w-0 place-items-center px-2.5 text-center text-sm font-medium text-muted-foreground has-[:checked]:bg-card has-[:checked]:text-foreground dark:has-[:checked]:bg-foreground/20")}>
+            <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} className={cn("absolute inset-x-0 h-auto cursor-pointer opacity-0", stacked ? "inset-y-0" : "-inset-y-1.5")} />
             <span className={cn(stacked && "font-medium")}>{o.label}</span>
             {o.hint && <span className="text-sm text-muted-foreground">{o.hint}</span>}
           </label>
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** Auswahl als Aufklappmenü, auf dem iPhone mit dem Menü des Systems. */
+export function Select<T extends string>({ label, value, options, onChange, inline }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; inline?: boolean }) {
+  return (
+    <label className={cn("block", inline && "flex items-center gap-3")}>
+      <span className={cn("text-sm text-muted-foreground", !inline && "mb-1 block")}>{label}</span>
+      <span className="relative block min-w-0 flex-1">
+        <select value={value} onChange={(e) => onChange(e.target.value as T)} className="h-11 w-full appearance-none truncate rounded-lg border bg-card pl-3 pr-9 text-base font-medium">
+          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-3.5 size-4 text-muted-foreground" strokeWidth={1.5} />
+      </span>
+    </label>
   );
 }
 

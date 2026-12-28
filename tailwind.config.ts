@@ -13,6 +13,7 @@ export default {
       colors: {
         border: v("border"), input: v("input"), ring: v("ring"), background: v("background"), foreground: v("foreground"),
         needle: v("needle"),
+        "habit-ink": v("habit-ink"),
         primary: pair("primary"), secondary: pair("secondary"), destructive: pair("destructive"), muted: pair("muted"),
         accent: pair("accent"), popover: pair("popover"), card: pair("card"),
       },

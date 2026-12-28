@@ -23,6 +23,8 @@ export type Food = {
   per100: Nutrients;
   servings: { label: string; amount: number }[];
   image?: string;
+  /** Volumenprozent, wenn die Quelle sie nennt */
+  alcohol?: number;
   updatedAt: number;
   lastUsed?: number;
   lastAmount?: number;
@@ -42,7 +44,7 @@ export const mealByTime = (h = new Date().getHours()): Meal =>
   h >= 4 && h < 11 ? "breakfast" : h >= 11 && h < 15 ? "lunch" : h >= 17 && h < 22 ? "dinner" : "snack";
 
 export type Unit = "g" | "ml" | "portion" | "quick";
-export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodId?: string; recipeId?: string };
+export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodId?: string; recipeId?: string; alcohol?: number };
 /** Einträge tragen eine Kopie der Nährwerte, damit alte Tage unverändert bleiben. */
 export type Entry = Item & { id: string; date: ISODate; meal: Meal; createdAt: number };
 /** recipe = wird als Portion eingetragen, meal = trägt alle Zutaten einzeln ein */
@@ -52,7 +54,7 @@ export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
 export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
 /** Gewählte Tagesart. Ohne Eintrag gilt der Pausetag. fit: Ziel aus hochgeladenem Training berechnen. */
-export type Day = { date: ISODate; type: DayType | "fit" };
+export type Day = { date: ISODate; type?: DayType | "fit"; /** Nicht alles eingetragen: zählt nicht im Schnitt */ incomplete?: boolean };
 export type Settings = {
   id: "me";
   goals: Goals;
@@ -135,7 +137,12 @@ export const foodItem = (food: Food, amount: number): Item => ({
   unit: food.basis,
   base: food.per100,
   baseAmount: 100,
+  ...(food.alcohol !== undefined && { alcohol: food.alcohol }),
 });
+
+/** Ändert einen Tag, ohne seine übrigen Angaben zu verlieren. */
+export const setDay = (date: ISODate, change: Partial<Day>) =>
+  db.transaction("rw", db.days, async () => void (await db.days.put({ ...(await db.days.get(date)), ...change, date })));
 
 export async function addEntries(items: Item[], date: ISODate, meal: Meal) {
   const now = Date.now();

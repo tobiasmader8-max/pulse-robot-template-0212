@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section } from "@/components/kit";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { addDays, diffDays, formatDate, isISODate, useToday } from "@/lib/dates";
 import { BODY_KEYS, db, type BodyKey, type Measurement } from "@/lib/db";
@@ -30,14 +31,14 @@ function EntryForm({ all, today, onSaved }: { all: Measurement[]; today: string;
     onSaved();
   };
   return (
-    <Card className="grid gap-3">
+    <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <NumField label="Gewicht" suffix="kg" placeholder={existing?.weight ? fmt(existing.weight, 1) : undefined} value={form.weight} onValue={(weight) => setForm((f) => ({ ...f, weight }))} />
       <Field label="Datum" type="date" max={today} value={date} onChange={(e) => isISODate(e.target.value) && e.target.value <= today && setDate(e.target.value)} />
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="min-h-11 text-left text-sm font-medium text-needle">{open ? "Körpermaße ausblenden" : "Körpermaße hinzufügen"}</button>
       {open && <div className="grid grid-cols-2 gap-3">{BODY_KEYS.map((k) => <NumField key={k} label={LABEL[k]} suffix="cm" value={form[k]} onValue={(v) => setForm((f) => ({ ...f, [k]: v }))} />)}</div>}
       {error && <Hint tone="warn">{error}</Hint>}
-      <Button className="h-12 text-base" onClick={save}>Speichern</Button>
-    </Card>
+      <Button type="submit" className="h-12 text-base">Speichern</Button>
+    </form>
   );
 }
 
@@ -66,26 +67,34 @@ export default function BodyPage() {
   const today = useToday();
   const all = useLiveQuery(() => db.measurements.orderBy("date").toArray());
   const [range, setRange] = useState(90);
-  const [saved, setSaved] = useState(0);
+  const [adding, setAdding] = useState(false);
   if (!all) return null;
   const weights = weightTrend(all.filter((m): m is WeightPoint => m.weight !== undefined));
   const visible = range ? weights.filter((p) => p.date > addDays(today, -range)) : weights;
   const last = weights[weights.length - 1];
   const sizes = BODY_KEYS.map((k) => ({ k, rows: all.filter((m) => m[k] !== undefined) })).filter((s) => s.rows.length);
   return (
-    <Page title="Körper">
+    <Page title="Körper" action={<button type="button" aria-label="Neue Messung" onClick={() => setAdding(true)} className="-mr-3 grid size-11 place-items-center rounded-lg"><Plus className="size-6" strokeWidth={1.5} /></button>}>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        {/* Weit oben, damit die Tastatur das Fenster nicht verdeckt */}
+        <DialogContent className="top-[calc(env(safe-area-inset-top)+4rem)] max-h-[calc(100dvh-6rem)] w-[calc(100%-2rem)] max-w-sm translate-y-0 overflow-y-auto rounded-2xl bg-card p-4 data-[state=closed]:slide-out-to-top-2 data-[state=open]:slide-in-from-top-2">
+          <DialogTitle className="pr-8">Neue Messung</DialogTitle>
+          <DialogDescription className="sr-only">Gewicht und auf Wunsch Körpermaße eintragen</DialogDescription>
+          <EntryForm all={all} today={today} onSaved={() => setAdding(false)} />
+        </DialogContent>
+      </Dialog>
+      {all.length === 0 && <NoticeEmpty title="Noch keine Messung">Mit dem Plus oben rechts trägst du dein Gewicht ein</NoticeEmpty>}
       {last && (
         <Card>
           <p className="text-5xl font-semibold leading-none">{fmt(last.weight, 1)}<span className="ml-2 text-base font-normal text-muted-foreground">kg am {formatDate(last.date, "d. MMMM")}</span></p>
           {weights.length > 1 && <p className="mt-3 text-sm text-muted-foreground">{signed(last.weight - weights[0].weight)} kg seit {formatDate(weights[0].date)}</p>}
-          <div className="mt-4"><Choice label="Zeitraum" value={range} onChange={setRange} options={[{ value: 30, label: "30 Tage" }, { value: 90, label: "90 Tage" }, { value: 0, label: "Alles" }]} /></div>
+          <div className="mt-4"><Choice hideLabel label="Zeitraum" value={range} onChange={setRange} options={[{ value: 30, label: "30 Tage" }, { value: 90, label: "90 Tage" }, { value: 0, label: "Alles" }]} /></div>
           <div className="mt-4">
             {visible.length ? <><p className="mb-1 flex gap-4 text-sm text-muted-foreground"><span className="flex items-center gap-2"><span aria-hidden className="h-0.5 w-4 bg-needle" />Trend</span><span className="flex items-center gap-2"><span aria-hidden className="size-2 rounded-full bg-muted-foreground" />Messung</span></p>
               <WeightChart key={range} points={visible} /></> : <NoticeEmpty title="Keine Messung in diesem Zeitraum" />}
           </div>
         </Card>
       )}
-      <Section title="Neue Messung"><EntryForm key={saved} all={all} today={today} onSaved={() => setSaved(saved + 1)} /></Section>
       {sizes.length > 0 && (
         <Section title="Körpermaße">
           <Card className="py-1">

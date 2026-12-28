@@ -52,6 +52,7 @@ export function parseOff(p: Raw): Food | undefined {
   const pack = num(p.product_quantity);
   if (pack && pack !== serving && pack <= 3000) servings.push({ label: "Packung", amount: pack });
 
+  const alcohol = num(raw["alcohol_100g"]);
   const image = text(p.image_front_small_url);
   return {
     id: `off:${code}`,
@@ -62,6 +63,7 @@ export function parseOff(p: Raw): Food | undefined {
     basis,
     per100,
     servings,
+    ...(alcohol !== undefined && { alcohol }),
     image: image?.startsWith("https://") ? image : undefined,
     updatedAt: Date.now(),
   };

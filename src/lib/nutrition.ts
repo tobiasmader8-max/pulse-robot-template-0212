@@ -105,7 +105,6 @@ export function targetsFrom(goal: GoalConfig, kg?: number): Targets | undefined 
 export const DAY_TYPES = ["rest", "light", "climb", "double"] as const;
 export type DayType = (typeof DAY_TYPES)[number];
 export const DAY_LABEL: Record<DayType, string> = { rest: "Pausetag", light: "Leichter Tag oder Zone 2", climb: "Klettertraining 1x", double: "Doppeltraining" };
-export const DAY_SHORT: Record<DayType, string> = { rest: "Pause", light: "Leicht", climb: "Klettern", double: "Doppelt" };
 export type Goals = Record<DayType, GoalConfig>;
 /** Startwerte: 120 g Eiweiß und 85 g Fett, dazu 300, 330, 365 und 435 g Kohlenhydrate. */
 const preset = (kcal: number): GoalConfig => ({ ...DEFAULT_GOAL, mode: "grams", kcal });

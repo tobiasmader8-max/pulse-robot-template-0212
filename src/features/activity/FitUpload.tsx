@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Card, Hint, NumField } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
-import { db, type Activity } from "@/lib/db";
+import { db, setDay, type Activity } from "@/lib/db";
 import { fmt } from "@/lib/nutrition";
 import { activeKcal, fileFromText, readTrainings } from "@/lib/fit";
 
@@ -59,7 +59,7 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
     const dates = [...new Set(ready.map((r) => r.date))];
     await db.transaction("rw", db.activities, db.days, async () => {
       await db.activities.bulkPut(ready.map(({ info: _, ...a }) => a));
-      await db.days.bulkPut(dates.map((date) => ({ date, type: "fit" as const })));
+      for (const date of dates) await setDay(date, { type: "fit" });
     });
     toast(ready.length === 1 ? `${ready[0].name} eingetragen, Tagesziel berechnet` : `${ready.length} Trainings eingetragen, Tagesziele berechnet`);
     const last = dates[dates.length - 1];
