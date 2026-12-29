@@ -29,7 +29,7 @@ export const aiErrorText = (e: unknown) =>
     offline: "Keine Verbindung zum KI-Anbieter",
     model: "Dieses Modell gibt es nicht mehr, wähle in den Einstellungen ein anderes",
     request: "Der Anbieter hat die Anfrage abgelehnt, vielleicht liest dieses Modell keine Bilder",
-    server: "Der KI-Anbieter antwortet gerade nicht",
+    server: "Der KI-Anbieter ist gerade überlastet oder gestört",
     answer: "Die Antwort war nicht lesbar",
     image: "Dieses Bild lässt sich nicht öffnen",
   })[e instanceof AiError ? e.kind : "server"];
@@ -175,6 +175,45 @@ export function parseAnswer(text: string): Item[] {
 
 const textOf = (parts: unknown) => (Array.isArray(parts) ? parts : []).filter((p) => typeof p?.text === "string" && !p.thought).map((p) => p.text).join("");
 
+const kindOf = (e: unknown) => (e instanceof AiError ? e.kind : undefined);
+
+/** Ein überlastetes, aufgebrauchtes oder abgeschaltetes Modell heißt nicht, dass Gemini ganz ausfällt: Die kleinen Flash-Modelle sind oft noch frei. */
+export const geminiSpares = (models: AiModel[], used: string) => {
+  const rank = (m: AiModel) => Number(!/lite/.test(m.id)) + 2 * Number(/preview|exp/.test(m.id));
+  return models.filter((m) => m.id !== used && /flash/.test(m.id)).sort((a, b) => rank(a) - rank(b) || newest(a, b)).slice(0, 2);
+};
+
+async function viaGemini(key: string, model: string, parts: unknown[], signal?: AbortSignal, wait = LAST_WAIT): Promise<Item[]> {
+  const ask = async (m: string) => {
+    const send = (extra: object) => call("gemini", key, `/models/${encodeURIComponent(m)}:generateContent`, {
+      contents: [{ role: "user", parts }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA, ...extra },
+    }, signal, Math.min(wait, NEXT_WAIT));
+    // Ohne diese Angabe denken neuere Modelle lange nach. Ältere kennen sie nicht und lehnen sie ab.
+    const r = (await send({ thinkingConfig: { thinkingLevel: "low" } }).catch((e) => {
+      if (kindOf(e) === "request") return send({});
+      throw e;
+    })) as { candidates?: { content?: { parts?: unknown } }[] };
+    return parseAnswer(textOf(r?.candidates?.[0]?.content?.parts));
+  };
+  try {
+    return await ask(model);
+  } catch (first) {
+    const kind = kindOf(first) ?? "";
+    // Bei langem Warten ist ein anderer Anbieter, falls eingerichtet, der schnellere Weg.
+    if (signal?.aborted || !(["server", "limit", "model"].includes(kind) || (kind === "slow" && wait === LAST_WAIT))) throw first;
+    const spares = geminiSpares(await loadModels("gemini", key, signal).catch(() => []), model);
+    for (const m of spares) {
+      try {
+        return await ask(m.id);
+      } catch {
+        if (signal?.aborted) throw first;
+      }
+    }
+    throw first;
+  }
+}
+
 /** jpeg: Base64 ohne Vorspann */
 export type Source = { jpeg: string; note?: string } | { text: string };
 
@@ -185,11 +224,8 @@ export async function estimate(id: AiId, { key, model }: { key: string; model: s
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const post = async (path: string, body: unknown) => (await call(id, key, path, body, signal, wait)) as any;
   if (id === "gemini") {
-    const r = await post(`/models/${encodeURIComponent(model)}:generateContent`, {
-      contents: [{ role: "user", parts: [...(jpeg ? [{ inlineData: { mimeType: "image/jpeg", data: jpeg } }] : []), { text: ask }] }],
-      generationConfig: { responseMimeType: "application/json", responseJsonSchema: SCHEMA },
-    });
-    return parseAnswer(textOf(r?.candidates?.[0]?.content?.parts));
+    const parts = [...(jpeg ? [{ inlineData: { mimeType: "image/jpeg", data: jpeg } }] : []), { text: ask }];
+    return viaGemini(key, model, parts, signal, wait);
   }
   if (id === "anthropic") {
     const r = await post("/messages", {
