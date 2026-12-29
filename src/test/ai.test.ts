@@ -43,6 +43,23 @@ describe("Anbieter", () => {
     expect(body.contents[0].parts[0].inlineData).toEqual({ mimeType: "image/jpeg", data: "QUJD" });
     expect(body.contents[0].parts[1].text).toContain("mit Butter");
   });
+  it("Gemini denkt kurz, ältere Modelle ohne diese Angabe", async () => {
+    const m = mock(reply(400, { error: { message: "Thinking level is not supported" } }), reply(200, { candidates: [{ content: { parts: [{ text: good }] } }] }));
+    expect(await estimate("gemini", { key: "k", model: "gemini-alt" }, { jpeg: "QUJD" })).toHaveLength(1);
+    expect(m.sent(0).body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+    expect(m.sent(1).body.generationConfig.thinkingConfig).toBeUndefined();
+  });
+  it.each([503, 429, 404])("Gemini wechselt bei %i auf ein anderes Flash-Modell", async (status) => {
+    const models = ["gemini-flash-latest", "gemini-3.8-pro", "gemini-3.9-flash-preview", "gemini-3.7-flash", "gemini-3.8-flash-lite"].map((n) => ({ name: `models/${n}`, supportedGenerationMethods: ["generateContent"] }));
+    const m = mock(reply(status, {}), reply(200, { models }), reply(503, {}), reply(200, { candidates: [{ content: { parts: [{ text: good }] } }] }));
+    expect(await estimate("gemini", { key: "k", model: "gemini-flash-latest" }, { jpeg: "QUJD" })).toHaveLength(1);
+    expect([2, 3].map((i) => m.sent(i).url.split("/").pop())).toEqual(["gemini-3.8-flash-lite:generateContent", "gemini-3.7-flash:generateContent"]);
+  });
+  it("Gemini versucht bei falschem Schlüssel kein anderes Modell", async () => {
+    const { f } = mock(reply(401, {}));
+    expect(await kind(estimate("gemini", { key: "k", model: "m" }, { jpeg: "QUJD" }))).toBe("auth");
+    expect(f).toHaveBeenCalledTimes(1);
+  });
   it("Claude", async () => {
     const m = mock(reply(200, { content: [{ type: "thinking", thinking: "" }, { type: "text", text: good }] }));
     expect(await estimate("anthropic", { key: "k", model: "c" }, { jpeg: "QUJD" })).toHaveLength(1);
@@ -124,14 +141,14 @@ describe("Nächster Anbieter", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
   it("geht bei ungültigem Schlüssel und Limit weiter", async () => {
-    mock(reply(401, {}), reply(429, {}), ok());
+    mock(reply(401, {}), reply(429, {}), reply(200, { models: [] }), ok());
     const res = await go();
     expect(res).toMatchObject({ id: "openai", tried: ["groq", "gemini", "openai"] });
     expect(res.items).toHaveLength(1);
     expect(res.failed.map((x) => [x.id, (x.error as AiError).kind])).toEqual([["groq", "auth"], ["gemini", "limit"]]);
   });
   it("nennt alle Gründe, wenn keiner antwortet", async () => {
-    mock(reply(401, {}), reply(503, {}), reply(429, {}));
+    mock(reply(401, {}), reply(503, {}), reply(200, { models: [] }), reply(429, {}));
     const res = await go();
     expect(res.items).toBeUndefined();
     expect(res.failed.map((x) => (x.error as AiError).kind)).toEqual(["auth", "server", "limit"]);
