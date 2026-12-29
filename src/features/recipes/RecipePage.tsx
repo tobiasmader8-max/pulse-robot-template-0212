@@ -11,7 +11,7 @@ import { logItems } from "@/features/add/log";
 import { validAmount } from "@/features/product/FoodPage";
 import { relativeDay } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { undoable } from "@/lib/notify";
+import { Confirm } from "@/components/Confirm";
 import { writeDraft } from "@/lib/recipe-draft";
 import { fmt, nutrientsOf, perPortion, sum } from "@/lib/nutrition";
 
@@ -55,12 +55,13 @@ export default function RecipePage() {
         </ul>
       </Section>
       <Section title="Nährwerte"><NutritionTable base={base} from={from} baseLabel={r.kind === "recipe" ? "je Portion" : "gesamt"} /></Section>
-      <TextButton className="mt-2 text-destructive" onClick={() => {
-        void db.recipes.delete(r.id);
+      <Confirm title={`${r.name} löschen?`} text="Einträge im Tagebuch bleiben." action="Löschen" run={async () => {
+        await db.recipes.delete(r.id);
         writeDraft(r.id, true, undefined);
-        undoable(`${r.name} gelöscht`, () => db.recipes.put(r));
         navigate("/recipes", { replace: true });
-      }}>{r.kind === "recipe" ? "Rezept löschen" : "Mahlzeit löschen"}</TextButton>
+      }}>
+        {(ask) => <TextButton className="mt-2 text-destructive" onClick={ask}>{r.kind === "recipe" ? "Rezept löschen" : "Mahlzeit löschen"}</TextButton>}
+      </Confirm>
     </Page>
   );
 }

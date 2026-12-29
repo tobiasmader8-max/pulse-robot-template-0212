@@ -45,7 +45,7 @@ Das Tagesziel folgt dem Training: vier Tagesarten mit eigenen Zielen oder ein au
 - Fotos gehen nur an den KI-Anbieter, den die Person selbst mit eigenem Schlüssel einrichtet. Schlüssel kommen nie ins Backup
 - Eine Aktualisierung darf nie Einträge verlieren. Frühere Tage behalten Ziel und Nährwerte, auch wenn sich ein Lebensmittel oder das Ziel später ändert
 - Fehlende Nährwerte heißen „keine Angabe“ und zählen nie als 0
-- Löschen im Tagebuch lässt sich rückgängig machen
+- Kein Rückgängig-Knopf, ausdrücklich nicht gewünscht. Bestätigungen sind kurz und ohne Knopf. Wo ein einziger Tipp löschen würde, fragt die App vorher nach
 - Tagebuch, eigene Lebensmittel, Rezepte und Grundnahrungsmittel funktionieren ohne Netz
 - Kostenlos: GitHub Pages und freie Datenbanken. Deren Lizenzen verlangen die Quellenangaben in den Einstellungen
 - Keine Widgets und kein direkter Zugriff auf Apple Health, weil es eine Web-App ist

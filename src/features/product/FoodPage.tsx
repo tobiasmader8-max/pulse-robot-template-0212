@@ -11,7 +11,7 @@ import { logItems } from "@/features/add/log";
 import { removeEntry } from "@/features/diary/DiaryPage";
 import { formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
 import { db, foodItem, SOURCE_LABEL, type Entry, type Food } from "@/lib/db";
-import { notSaved, undoable } from "@/lib/notify";
+import { notSaved, say } from "@/lib/notify";
 import { fmt, nutrientsOf, type NutrientKey, type Nutrients } from "@/lib/nutrition";
 import { cn } from "@/lib/utils";
 
@@ -117,7 +117,7 @@ function EntryView({ entry, food }: { entry: Entry; food?: Food }) {
     try {
       const changed = JSON.stringify(base) !== JSON.stringify(entry.base);
       await db.entries.update(entry.id, { amount, meal, date, ...(changed && { base: JSON.parse(JSON.stringify(base)) as Nutrients }), ...(base.kcal !== entry.base.kcal && { partial: undefined }) });
-      if (date !== entry.date) undoable(`${entry.name} verschoben: ${relativeDay(date, today)}, ${formatDate(date, "d. MMMM")}`, () => db.entries.put(entry));
+      if (date !== entry.date) say(`${entry.name} verschoben: ${relativeDay(date, today)}, ${formatDate(date, "d. MMMM")}`);
       sheet?.close();
     } catch {
       setSaving(false);

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useSlot } from "@/features/add/AddPage";
 import { relativeDay } from "@/lib/dates";
 import { db, latestWeight, newId } from "@/lib/db";
-import { notSaved, undoable } from "@/lib/notify";
+import { notSaved, say } from "@/lib/notify";
 import { FitUpload } from "./FitUpload";
 import { activityKcal, fmt } from "@/lib/nutrition";
 
@@ -43,15 +43,14 @@ export function ActivityPage() {
   const ok = !!value && value > 0 && value <= 10_000 && (minutes === undefined || minutes <= 1440);
   const save = async () => {
     const title = met ? SPORTS[sport][0] : name.trim() || "Sport";
-    const id = newId();
     setSaving(true);
     try {
-      await db.activities.add({ id, date, name: title, minutes, kcal: Math.round(value!), createdAt: Date.now() });
+      await db.activities.add({ id: newId(), date, name: title, minutes, kcal: Math.round(value!), createdAt: Date.now() });
     } catch {
       setSaving(false);
       return notSaved();
     }
-    undoable(`${title} eingetragen${date === today ? "" : `: ${relativeDay(date, today)}`}`, () => db.activities.delete(id));
+    say(`${title} eingetragen${date === today ? "" : `: ${relativeDay(date, today)}`}`);
     navigate(home, { replace: true });
   };
   return (

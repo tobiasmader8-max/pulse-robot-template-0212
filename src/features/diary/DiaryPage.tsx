@@ -11,7 +11,8 @@ import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dat
 import { addEntries, db, MEAL_LABEL, MEALS, newId, setDay, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
 import { clearBatch, getBatch } from "@/features/add/log";
 import { dayGoal } from "@/lib/goal";
-import { undoable } from "@/lib/notify";
+import { Confirm } from "@/components/Confirm";
+import { say } from "@/lib/notify";
 import { DAY_LABEL, DAY_TYPES, fmt, nutrientsOf, sum, type DayType } from "@/lib/nutrition";
 import type { Prefill } from "@/features/recipes/RecipeEditor";
 import { DayScale } from "./DayScale";
@@ -22,7 +23,7 @@ const toItem = ({ name, brand, unit, foodId, recipeId, amount, base, baseAmount,
 
 export function removeEntry(e: Entry) {
   void db.entries.delete(e.id);
-  undoable(`${e.name} gelöscht`, () => db.entries.put(e));
+  say(`${e.name} gelöscht`);
 }
 
 export function DiaryPage() {
@@ -77,17 +78,17 @@ export function DiaryPage() {
     navigate("/recipes/new/edit", { state: { prefill: { id: newId(), name: `${MEAL_LABEL[m]} vom ${formatDate(date, "d. MMM")}`, items: day.byMeal[m].map(toItem) } satisfies Prefill } });
   const copy = async (m: Meal) => {
     const ids = await addEntries(data.before.filter((e) => e.meal === m).map(toItem), date, m);
-    undoable(`${MEAL_LABEL[m]} kopiert`, () => db.entries.bulkDelete(ids));
+    say(`${MEAL_LABEL[m]} kopiert`);
   };
 
   /** Noch einmal eintragen, von einem anderen Tag aus auf heute. */
   const repeat = async (e: Entry) => {
     const ids = await addEntries([toItem(e)], today, e.meal);
-    undoable(date === today ? `${e.name} noch einmal eingetragen` : `${e.name} auf heute kopiert`, () => db.entries.bulkDelete(ids));
+    say(date === today ? `${e.name} noch einmal eingetragen` : `${e.name} auf heute kopiert`);
   };
   const move = (e: Entry, meal: Meal) => {
     void db.entries.update(e.id, { meal });
-    undoable(`${e.name} verschoben: ${MEAL_LABEL[meal]}`, () => db.entries.update(e.id, { meal: e.meal }));
+    say(`${e.name} verschoben: ${MEAL_LABEL[meal]}`);
   };
 
   return (
@@ -183,10 +184,9 @@ export function DiaryPage() {
               <li key={a.id} className="flex min-h-14 items-center gap-3 border-b last:border-0">
                 <span className="min-w-0 flex-1"><span className="block truncate">{a.name}</span>{a.minutes !== undefined && <span className="text-sm text-muted-foreground">{fmt(a.minutes)} Minuten</span>}</span>
                 <span className="tabular-nums">{fmt(a.kcal)}</span>
-                <button type="button" aria-label={`${a.name} löschen`} className="-mr-2 grid size-11 place-items-center rounded-lg text-muted-foreground"
-                  onClick={() => { void db.activities.delete(a.id); undoable(`${a.name} gelöscht`, () => db.activities.put(a)); }}>
-                  <Trash2 className="size-4" strokeWidth={1.5} />
-                </button>
+                <Confirm title={`${a.name} löschen?`} text={`${fmt(a.kcal)} kcal vom ${formatDate(a.date)}.`} action="Löschen" run={() => db.activities.delete(a.id)}>
+                  {(ask) => <button type="button" aria-label={`${a.name} löschen`} className="-mr-2 grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={ask}><Trash2 className="size-4" strokeWidth={1.5} /></button>}
+                </Confirm>
               </li>
             ))}
           </ul>
@@ -199,7 +199,7 @@ export function DiaryPage() {
       <label className="mt-3 flex min-h-11 items-center justify-between gap-4 rounded-2xl border bg-card px-4 py-3 text-sm"><span>Nicht alles eingetragen<span className="block text-muted-foreground">Der Tag zählt dann nicht im Schnitt</span></span>
         <Switch checked={!!data.day?.incomplete} onCheckedChange={(on) => void setDay(date, { incomplete: on || undefined })} /></label>
 
-      {day.total.count > 0 && <Section title="Der ganze Tag"><NutritionTable from={day.total} base={day.total.total} baseLabel="Summe" /></Section>}
+      {day.total.count > 0 && <Section title="Der ganze Tag"><NutritionTable eatenOnly from={day.total} base={day.total.total} baseLabel="Summe" /></Section>}
     </Page>
   );
 }

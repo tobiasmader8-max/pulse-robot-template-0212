@@ -117,7 +117,8 @@ export const numText = (n: number | undefined) => (n === undefined ? "" : String
 export function NumField({ value, onValue, max, error, ...p }: { value: number | undefined; max?: number; onValue: (n: number | undefined) => void } & Omit<React.ComponentProps<typeof Field>, "value" | "onChange" | "max">) {
   const [text, setText] = useState(() => numText(value));
   // Änderungen von außen übernehmen, die eigene Eingabe ("1,") aber nicht umschreiben.
-  if (parseNum(text) !== value && !(value === undefined && text !== "")) setText(numText(value));
+  // Der Vergleich mit dem gerundeten Text verhindert eine Endlosschleife bei Werten mit mehr als drei Nachkommastellen.
+  if (parseNum(text) !== value && text !== numText(value) && !(value === undefined && text !== "")) setText(numText(value));
   const n = parseNum(text);
   const problem = text.trim() !== "" && n === undefined ? "Bitte eine Zahl eingeben" : max !== undefined && n !== undefined && n > max ? `Höchstens ${fmt(max)} ${p.suffix ?? ""}`.trim() : error;
   return (

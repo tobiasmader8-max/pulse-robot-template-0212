@@ -6,7 +6,7 @@ import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, 
 import { Button } from "@/components/ui/button";
 import { normalizeBarcode } from "@/lib/barcode";
 import { correctFood, db, deleteFood, newId, saveFood, type Food } from "@/lib/db";
-import { undoable } from "@/lib/notify";
+import { Confirm } from "@/components/Confirm";
 import { MAIN_KEYS, metaOf, MICRO_KEYS, NUTRIENT_KEYS, type NutrientKey, type Nutrients } from "@/lib/nutrition";
 
 /** Welches Feld nicht stimmt und warum */
@@ -93,11 +93,9 @@ export function OwnFoodPage() {
     <Page title={food.source === "own" ? "Lebensmittel bearbeiten" : "Werte korrigieren"} onBack={() => show(food.id)}>
       <OwnFoodForm key={food.id} initial={food} onCancel={() => show(food.id)} onSaved={(f) => { toast("Gespeichert"); show(f.id); }} />
       {food.source === "own" && (
-        <TextButton className="mt-2 text-destructive" onClick={async () => {
-          const back = await deleteFood(food);
-          undoable(`${food.name} gelöscht`, back);
-          navigate(`/add${search}`, { replace: true });
-        }}>Lebensmittel löschen</TextButton>
+        <Confirm title={`${food.name} löschen?`} text="Einträge im Tagebuch bleiben." action="Löschen" run={async () => { await deleteFood(food); navigate(`/add${search}`, { replace: true }); }}>
+          {(ask) => <TextButton className="mt-2 text-destructive" onClick={ask}>Lebensmittel löschen</TextButton>}
+        </Confirm>
       )}
     </Page>
   );
