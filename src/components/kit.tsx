@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as Menu from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronLeft, ChevronsUpDown, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -127,20 +127,46 @@ export function NumField({ value, onValue, max, error, ...p }: { value: number |
   );
 }
 
+type Option<T> = { value: T; label: string; hint?: string; /** Farbpunkt, färbt auch die Markierung */ color?: string };
+
+/** Auswahl als Kapsel. Die Markierung gleitet wie in der Navigationsleiste. stacked: untereinander mit Erklärung. */
 export function Choice<T extends string | number>({ label, value, options, onChange, stacked, hideLabel, wide }: {
-  label: string; value: T; options: { value: T; label: string; hint?: string }[]; onChange: (v: T) => void; stacked?: boolean; hideLabel?: boolean; wide?: boolean;
+  label: string; value: T; options: Option<T>[]; onChange: (v: T) => void; stacked?: boolean; hideLabel?: boolean; wide?: boolean;
 }) {
   const name = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [mark, setMark] = useState<{ left: number; width: number }>();
+  const picked = options.findIndex((o) => o.value === value), color = options[picked]?.color;
+  const names = options.map((o) => o.label).join();
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || stacked) return;
+    const measure = () => {
+      const l = el.querySelectorAll<HTMLElement>("label")[picked];
+      const next = l && { left: l.offsetLeft, width: l.offsetWidth };
+      setMark((old) => (old?.left === next?.left && old?.width === next?.width ? old : next));
+    };
+    measure();
+    // Breite ändert sich beim Drehen und sobald die Schrift geladen ist.
+    const watch = new ResizeObserver(measure);
+    el.querySelectorAll("label").forEach((l) => watch.observe(l));
+    return () => watch.disconnect();
+  }, [picked, stacked, names]);
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className={hideLabel ? "sr-only" : "mb-1 text-sm text-muted-foreground"}>{label}</legend>
-      <div className={cn(stacked ? "grid gap-2" : "flex max-w-full rounded-lg bg-muted p-0.5", !stacked && (wide ? "w-full" : "w-fit"))}>
+      <div ref={box} className={cn(stacked ? "grid gap-2" : "relative isolate flex max-w-full rounded-full border bg-card p-1 shadow-sm", !stacked && (wide ? "w-full" : "w-fit"))}>
+        {mark && !stacked && (
+          <div aria-hidden className="absolute inset-y-1 left-0 -z-10 rounded-full bg-foreground/10 transition-[transform,width,background-color] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] forced-colors:border"
+            style={{ width: mark.width, transform: `translateX(${mark.left}px)`, backgroundColor: color && `color-mix(in srgb, ${color} 18%, transparent)` }} />
+        )}
         {options.map((o) => (
           <label key={o.value} className={cn(
-            "relative cursor-pointer rounded-md transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+            "relative cursor-pointer transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
             stacked ? "flex min-h-14 flex-col justify-center rounded-lg border bg-card px-4 py-2 has-[:checked]:border-foreground"
-              : "grid min-h-8 min-w-0 place-items-center px-2.5 text-center text-sm font-medium text-muted-foreground has-[:checked]:bg-card has-[:checked]:text-foreground dark:has-[:checked]:bg-foreground/20", wide && "min-h-9 flex-auto px-1.5")}>
+              : "flex min-h-8 min-w-0 items-center justify-center gap-1.5 rounded-full px-3 text-center text-sm font-medium text-muted-foreground has-[:checked]:text-foreground", wide && !stacked && "min-h-9 flex-auto px-2 max-[359px]:px-1.5", o.color && "px-1.5", o.hint && !stacked && "flex-col gap-0 py-1 leading-tight")}>
             <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} className={cn("absolute inset-x-0 h-auto cursor-pointer opacity-0", stacked ? "inset-y-0" : "-inset-y-1.5")} />
+            {o.color && <span aria-hidden className="size-2 shrink-0 rounded-full max-[359px]:hidden" style={{ background: o.color }} />}
             <span className={cn(stacked && "font-medium")}>{o.label}</span>
             {o.hint && <span className="text-sm text-muted-foreground">{o.hint}</span>}
           </label>
@@ -191,7 +217,7 @@ export const Total = ({ kcal, detail }: { kcal?: number; detail?: string }) => (
 );
 
 /** Knopf mit Symbol über dem Text, für mehrere gleichwertige Wege nebeneinander. */
-export const TILE = "h-auto min-h-16 flex-col gap-1.5 whitespace-normal px-1 py-2.5 text-center leading-tight [&_svg]:size-5";
+export const TILE = "h-auto min-h-16 rounded-2xl flex-col gap-1.5 whitespace-normal px-1 py-2.5 text-center leading-tight [&_svg]:size-5";
 
 export const Fold = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => (
   <details className={cn("group", className)}>
