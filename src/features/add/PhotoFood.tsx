@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ImageUp } from "lucide-react";
+import { Camera, ImageUp, LoaderCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Card, Field, Hint, NoticeEmpty, TILE } from "@/components/kit";
 import { ItemRows, toRows, type Row } from "@/components/ItemRows";
@@ -7,6 +7,22 @@ import { Button } from "@/components/ui/button";
 import { AI, AiError, aiErrorText, aiOrder, estimateAny, toJpeg, type AiFailure, type AiId } from "@/lib/ai";
 import { takePhoto } from "@/lib/photo-inbox";
 import { useSettings, type Item } from "@/lib/db";
+
+/** Zeigt, dass die Anfrage noch läuft. Die Sekunden liest der Screenreader nicht vor. */
+function Waiting({ label }: { label: string }) {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setS((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+  return (
+    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+      <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin text-needle motion-reduce:animate-none" strokeWidth={1.5} />
+      <span className="flex-1">{label} schätzt die Nährwerte</span>
+      <span aria-hidden className="tabular-nums">{s} s</span>
+    </p>
+  );
+}
 
 export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown> }) {
   const settings = useSettings();
@@ -17,6 +33,7 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
   const [note, setNote] = useState("");
   const [rows, setRows] = useState<Row[]>();
   const [busy, setBusy] = useState<AiId>();
+  const [sent, setSent] = useState("");
   const [failed, setFailed] = useState<AiFailure[]>([]);
   const [by, setBy] = useState<AiId>();
   const [error, setError] = useState<unknown>();
@@ -44,6 +61,7 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
     setError(undefined);
     setFailed([]);
     setBy(undefined);
+    setSent(note.trim());
     try {
       const res = await estimateAny(ai, { jpeg: image.slice(image.indexOf(",") + 1), note }, ctrl.signal, setBusy);
       if (ctrl.signal.aborted) return;
@@ -70,13 +88,17 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
       setError(e);
     }
   };
+  const cancel = () => {
+    run.current?.abort();
+    setBusy(undefined);
+  };
   start.current = (f) => void take(f);
 
   return (
     <div className="grid gap-3">
       {photo && <img src={photo} alt="Dein Foto" className="max-h-72 w-full rounded-2xl object-cover" />}
       <div aria-live="polite">
-        {busy && <Hint>{AI[busy].label} schätzt die Nährwerte</Hint>}
+        {busy && <Waiting key={busy} label={AI[busy].label} />}
         {!busy && error !== undefined && (
           <Hint tone="warn">{aiErrorText(error)}</Hint>
         )}
@@ -101,6 +123,8 @@ export function PhotoFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
       <input ref={library} type="file" accept="image/*" hidden data-testid="food-image" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} />
       <Field label="Angabe zum Essen, optional" placeholder="200 g Reis, in Butter gebraten" value={note} onChange={(e) => setNote(e.target.value)} />
       {photo && !busy && <Button variant="secondary" className="h-12" onClick={() => void analyse(photo)}>{rows ? "Neu schätzen" : "Schätzen"}</Button>}
+      {photo && busy && note.trim() !== sent && <Button className="h-12" onClick={() => void analyse(photo)}>Mit dieser Angabe schätzen</Button>}
+      {busy && <Button variant="secondary" className="h-12" onClick={cancel}>Abbrechen</Button>}
       </Card>
     </div>
   );
