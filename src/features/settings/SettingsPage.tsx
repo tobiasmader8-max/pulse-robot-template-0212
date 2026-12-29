@@ -3,7 +3,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useSearchParams } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog, type Question } from "@/components/Confirm";
 import { Card, Choice, Field, Fold, Hint, Page, Section } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -44,7 +44,7 @@ export default function SettingsPage() {
   const weight = useLiveQuery(async () => (await latestWeight()) ?? null);
   const { theme = "system", setTheme } = useTheme();
   const [key, setKey] = useState<string>();
-  const [confirm, setConfirm] = useState<{ title: string; text: string; action: string; danger?: boolean; run: () => Promise<unknown> }>();
+  const [confirm, setConfirm] = useState<Question>();
   const file = useRef<HTMLInputElement>(null);
   const ready = !!settings && weight !== undefined;
   const aiRef = useRef<HTMLDivElement>(null), sportRef = useRef<HTMLDivElement>(null);
@@ -105,12 +105,7 @@ export default function SettingsPage() {
         </div></Fold>
         </Card>
       </Section>
-      <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(undefined)}>
-        <AlertDialogContent className="glass [--glass-fill:0.86] max-w-[calc(100vw-2rem)] rounded-2xl sm:max-w-md">
-          <AlertDialogHeader><AlertDialogTitle>{confirm?.title}</AlertDialogTitle><AlertDialogDescription>{confirm?.text}</AlertDialogDescription></AlertDialogHeader>
-          <AlertDialogFooter className="gap-2"><AlertDialogCancel className="h-12">Abbrechen</AlertDialogCancel><AlertDialogAction className={cn("h-12", confirm?.danger && "bg-destructive text-destructive-foreground")} onClick={() => void confirm?.run().catch(() => toast.error("Das hat nicht geklappt, deine Daten sind unverändert"))}>{confirm?.action}</AlertDialogAction></AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog question={confirm} onClose={() => setConfirm(undefined)} />
     </Page>
   );
 }

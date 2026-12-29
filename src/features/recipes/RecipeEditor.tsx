@@ -6,7 +6,8 @@ import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section, TextBu
 import { Button } from "@/components/ui/button";
 import { FoodPicker } from "@/features/add/FoodPicker";
 import { db, foodItem, newId, type Item, type Recipe } from "@/lib/db";
-import { notSaved, undoable } from "@/lib/notify";
+import { Confirm } from "@/components/Confirm";
+import { notSaved } from "@/lib/notify";
 import { fmt, perPortion } from "@/lib/nutrition";
 import { readDraft, writeDraft } from "@/lib/recipe-draft";
 
@@ -121,7 +122,11 @@ function Editor({ id, recipe, prefill }: { id: string; recipe: Recipe | null; pr
         {unknown > 0 && <p className="mt-2 text-sm">{unknown === 1 ? "Eine Zutat hat" : `${unknown} Zutaten haben`} keine Kalorienangabe und {unknown === 1 ? "fehlt" : "fehlen"} in der Summe</p>}
       </Section>
       <Button className="mt-4 h-12 w-full text-base" onClick={() => void save()}>Speichern</Button>
-      {dirty && <TextButton className="mt-2 text-destructive" onClick={() => { setError(undefined); setD(start); undoable(recipe ? "Änderungen verworfen" : "Entwurf verworfen", () => setD(d)); }}>{recipe ? "Änderungen verwerfen" : "Entwurf verwerfen"}</TextButton>}
+      {dirty && (
+        <Confirm title={recipe ? "Änderungen verwerfen?" : "Entwurf verwerfen?"} text="Was du hier geändert hast, ist dann weg." action="Verwerfen" run={() => { setError(undefined); setD(start); }}>
+          {(ask) => <TextButton className="mt-2 text-destructive" onClick={ask}>{recipe ? "Änderungen verwerfen" : "Entwurf verwerfen"}</TextButton>}
+        </Confirm>
+      )}
     </Page>
   );
 }

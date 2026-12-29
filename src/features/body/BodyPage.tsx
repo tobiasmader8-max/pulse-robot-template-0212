@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { undoable } from "@/lib/notify";
+import { Confirm } from "@/components/Confirm";
 import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section } from "@/components/kit";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -112,11 +112,9 @@ export default function BodyPage() {
             {[...all].reverse().slice(0, 10).map((m) => (
               <li key={m.date} className="flex min-h-14 items-center gap-3 border-b last:border-0">
                 <span className="flex-1">{formatDate(m.date)}<span className="block text-sm text-muted-foreground">{[m.weight && `${fmt(m.weight, 1)} kg`, ...BODY_KEYS.map((k) => m[k] && `${LABEL[k]} ${fmt(m[k]!, 1)} cm`)].filter(Boolean).join(", ")}</span></span>
-                <button type="button" aria-label={`Messung vom ${formatDate(m.date)} löschen`} className="-mr-3 grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={async () => {
-                  await db.measurements.delete(m.date);
-                  await refreshTargets();
-                  undoable("Messung gelöscht", () => db.measurements.put(m).then(refreshTargets));
-                }}><Trash2 className="size-4" strokeWidth={1.5} /></button>
+                <Confirm title="Messung löschen?" text={`Vom ${formatDate(m.date)}.`} action="Löschen" run={async () => { await db.measurements.delete(m.date); await refreshTargets(); }}>
+                  {(ask) => <button type="button" aria-label={`Messung vom ${formatDate(m.date)} löschen`} className="-mr-3 grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={ask}><Trash2 className="size-4" strokeWidth={1.5} /></button>}
+                </Confirm>
               </li>
             ))}
           </ul>

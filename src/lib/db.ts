@@ -145,10 +145,6 @@ export const deleteFood = (food: Food) =>
     const originals = (await db.foods.filter((f) => f.replacedBy === food.id).toArray()).map((f) => f.id);
     await db.foods.delete(food.id);
     for (const id of originals) await db.foods.update(id, { replacedBy: undefined });
-    return () => db.transaction("rw", db.foods, async () => {
-      await db.foods.put(food);
-      for (const id of originals) await db.foods.update(id, { replacedBy: food.id });
-    });
   });
 
 export const foodItem = (food: Food, amount: number): Item => ({

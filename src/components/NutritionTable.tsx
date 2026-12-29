@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils";
 export const coverage = (known: number | undefined, count: number, what = "Einträgen") => (count && known && known < count ? `aus ${known} von ${count} ${what}` : undefined);
 
 /** Nährwerttabelle, die Überschrift kommt vom Abschnitt darum. */
-export function NutritionTable({ base, baseLabel, factor, amountLabel, from }: { base: Nutrients; /** Bei Summen: wie viele Posten je Nährstoff eine Angabe haben */ from?: { known: Partial<Record<NutrientKey, number>>; count: number; what?: string }; baseLabel: string; factor?: number; amountLabel?: string }) {
+export function NutritionTable({ base, baseLabel, factor, amountLabel, from, eatenOnly }: { /** Vitamine und Mineralstoffe nur, wenn etwas davon gegessen wurde, ohne Knopf für alle */ eatenOnly?: boolean; base: Nutrients; /** Bei Summen: wie viele Posten je Nährstoff eine Angabe haben */ from?: { known: Partial<Record<NutrientKey, number>>; count: number; what?: string }; baseLabel: string; factor?: number; amountLabel?: string }) {
   const [all, setAll] = useState(false);
   const mine = factor === undefined ? undefined : scale(base, factor);
-  const micros = MICRO_KEYS.filter((k) => base[k] !== undefined);
+  const micros = MICRO_KEYS.filter((k) => base[k] !== undefined && (!eatenOnly || fmtNutrient(k, base[k]) !== fmtNutrient(k, 0)));
   const keys = [...MAIN_KEYS, ...(all ? MICRO_KEYS : micros)];
   return (
     <div className="rounded-2xl border bg-card px-4 py-1">
@@ -33,7 +33,7 @@ export function NutritionTable({ base, baseLabel, factor, amountLabel, from }: {
           ))}
         </tbody>
       </table>
-      {micros.length < MICRO_KEYS.length && (
+      {!eatenOnly && micros.length < MICRO_KEYS.length && (
         <TextButton onClick={() => setAll(!all)} aria-expanded={all}>{all ? "Fehlende Vitamine und Mineralstoffe ausblenden" : "Alle Vitamine und Mineralstoffe zeigen"}</TextButton>
       )}
     </div>

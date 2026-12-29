@@ -1,11 +1,10 @@
 import { toast } from "sonner";
 
 const open = new Set<string | number>();
-/** Meldung mit Rückgängig. Bleibt länger stehen, damit man sie auch einhändig erreicht. */
-export const undoable = (text: string, undo: () => unknown) =>
-  void open.add(toast(text, { duration: 8000, action: { label: "Rückgängig", onClick: () => void undo() } }));
+/** Kurze Bestätigung ohne Knopf. */
+export const say = (text: string) => void open.add(toast(text, { duration: 2000 }));
 /** Räumt nur diese Meldungen weg, der Hinweis auf eine neue Version bleibt. */
-export const clearUndoable = () => {
+export const clearSaid = () => {
   for (const id of open) toast.dismiss(id);
   open.clear();
 };

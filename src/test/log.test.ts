@@ -18,14 +18,13 @@ const food: Food = { id: "bls:1", source: "bls", name: "Käse", basis: "g", per1
 describe("Eintragen", () => {
   beforeEach(async () => { await wipe(); clearBatch(); toast.mockClear(); toast.error.mockClear(); });
 
-  it("nennt Mahlzeit und Tag, zählt mit und lässt sich zurücknehmen", async () => {
+  it("nennt Mahlzeit und Tag, zählt mit und zeigt keinen Knopf", async () => {
     expect(await logItems([item], { date: "2026-12-27", meal: "dinner", today: "2026-12-29" })).toBe(true);
     await logItems([item, item], { date: "2026-12-29", meal: "snack", today: "2026-12-29" });
     expect(toast.mock.calls.map((c) => c[0])).toEqual(["Bergkäse eingetragen: Abendessen, Sonntag", "2 Lebensmittel eingetragen: Snacks"]);
     expect(getBatch()).toHaveLength(3);
-    toast.mock.calls[1][1].action.onClick();
-    await vi.waitFor(async () => expect(await db.entries.count()).toBe(1));
-    await vi.waitFor(() => expect(getBatch()).toHaveLength(1));
+    expect(toast.mock.calls.every((c) => !c[1]?.action)).toBe(true);
+    expect(await db.entries.count()).toBe(3);
   });
   it("meldet, wenn nichts gespeichert wurde", async () => {
     const add = vi.spyOn(db.entries, "bulkAdd").mockRejectedValueOnce(new Error("voll"));
@@ -52,11 +51,9 @@ describe("Korrektur", () => {
     const mine: Food = { ...food, id: "own:1", source: "own" };
     await correctFood(mine, food.id);
     expect((await db.foods.get(food.id))?.replacedBy).toBe("own:1");
-    const back = await deleteFood(mine);
+    await deleteFood(mine);
     expect((await db.foods.get(food.id))?.replacedBy).toBeUndefined();
-    await back();
-    expect(await db.foods.get("own:1")).toMatchObject({ favorite: 1, lastAmount: 40 });
-    expect((await db.foods.get(food.id))?.replacedBy).toBe("own:1");
+    expect(await db.foods.get("own:1")).toBeUndefined();
   });
   it("Verweis und unvollständige Rezepte überstehen das Backup", async () => {
     await db.settings.put({ id: "me", goals: PRESETS, addActivity: false, createdAt: 1 });

@@ -18,7 +18,7 @@ import { OwnFoodPage } from "@/features/product/OwnFoodForm";
 import RecipesPage from "@/features/recipes/RecipesPage";
 import { useSettings } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
-import { clearUndoable } from "@/lib/notify";
+import { clearSaid } from "@/lib/notify";
 
 const loadBody = () => import("@/features/body/BodyPage"), loadStats = () => import("@/features/stats/StatsPage");
 const BodyPage = lazy(loadBody);
@@ -50,7 +50,7 @@ function Content() {
   useScrollMemory(page, kind);
   // Eine alte Meldung läge sonst über dem Knopf des nächsten Formulars. Zurück lässt sie stehen, dort ist sie gerade erst erschienen.
   useEffect(() => {
-    if (kind === "PUSH" && (/^\/(food|entry|activity|recipes\/.)/.test(location.pathname) || /[?&](scan|paste|quick|zutat)=/.test(location.search))) clearUndoable();
+    if (kind === "PUSH" && (/^\/(food|entry|activity|recipes\/.)/.test(location.pathname) || /[?&](scan|paste|quick|zutat)=/.test(location.search))) clearSaid();
   }, [kind, location]);
   useEffect(() => {
     if (settings === null) void ensureDefaults();

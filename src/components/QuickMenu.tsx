@@ -6,6 +6,7 @@ import { isMeal } from "@/lib/db";
 import { aiOrder } from "@/lib/ai-config";
 import { useSettings } from "@/lib/db";
 import { putPhoto } from "@/lib/photo-inbox";
+import { callKeyboard } from "@/components/use-keyboard";
 import { cn } from "@/lib/utils";
 
 /** Mittlerer Knopf der Leiste: öffnet im Bogen darüber die Wege zum schnellen Eintragen. */
@@ -63,6 +64,7 @@ export function QuickMenu() {
             <li key={label} className={cn("absolute -left-9 -top-3 transition-[transform,visibility] duration-200 ease-out motion-reduce:transition-none", open ? at : "invisible scale-0")}>
               <Link to={to} onClick={(e) => {
                 setOpen(false);
+                if (label === "Suche") callKeyboard();
                 // Das iPhone öffnet die Kamera nur direkt aus dem Antippen heraus. Ohne Schlüssel erklärt die Seite, was fehlt.
                 if (label === "Foto" && canShoot) { e.preventDefault(); camera.current?.click(); }
               }} className="pointer-events-auto flex w-[72px] flex-col items-center gap-1 rounded-lg text-xs font-medium">
