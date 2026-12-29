@@ -3,7 +3,7 @@ import { Camera, Plus, ScanBarcode, Search, Soup } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { isISODate } from "@/lib/dates";
 import { isMeal } from "@/lib/db";
-import { aiOrder } from "@/lib/ai";
+import { aiOrder } from "@/lib/ai-config";
 import { useSettings } from "@/lib/db";
 import { putPhoto } from "@/lib/photo-inbox";
 import { cn } from "@/lib/utils";

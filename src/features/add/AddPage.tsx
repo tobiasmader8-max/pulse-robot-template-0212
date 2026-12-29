@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Calculator, Camera, ClipboardPaste } from "lucide-react";
@@ -10,8 +10,10 @@ import { fmt, nutrientsOf, sum, type Nutrients } from "@/lib/nutrition";
 import { RecipeList } from "@/features/recipes/RecipesPage";
 import { FoodPicker } from "./FoodPicker";
 import { defaultMeal, logItems, rememberMeal, useBatch } from "./log";
-import { PasteFood } from "./PasteFood";
-import { PhotoFood } from "./PhotoFood";
+import { loadPaste, loadPhoto } from "./load";
+
+const PasteFood = lazy(() => loadPaste().then((m) => ({ default: m.PasteFood })));
+const PhotoFood = lazy(() => loadPhoto().then((m) => ({ default: m.PhotoFood })));
 
 /** Mahlzeit und Tag stehen in der Adresse, damit Zurück und Neuladen sie behalten. */
 export function useSlot() {
@@ -102,6 +104,7 @@ export function AddPage() {
       action={done && <TextButton className="mx-0 px-3" onClick={() => navigate(slot.home, { replace: true })}>Fertig</TextButton>}>
       <div className="mb-3 mt-1"><MealChoice value={slot.meal} onChange={slot.setMeal} /></div>
       {scan && <div className="mb-3"><Choice wide hideLabel label="Scannen" value={scan === "food" ? "food" : "1"} onChange={slot.setScan} options={[{ value: "1", label: "Barcode" }, { value: "food", label: "Foto" }]} /></div>}
+      <Suspense fallback={null}>
       {scan === "food" ? <PhotoFood key={slot.visit} onAdd={addItems} /> : paste ? <PasteFood key={slot.visit} onAdd={addItems} />
         : quick ? <QuickAdd key={slot.visit} onAdd={(name, base) => addItems([{ name, base, baseAmount: 1, amount: 1, unit: "quick" }])} />
         : <FoodPicker key={slot.visit} onDirect={direct} startScan={!!scan} focusSearch={params.has("search")} scanKey={slot.visit} usual={{ meal: slot.meal, query: `?${slot.query}` }} onPick={(f) => navigate(`/food/${encodeURIComponent(f.id)}?${slot.query}`, { state: { under: location } })}
@@ -111,6 +114,7 @@ export function AddPage() {
                 <Button key={to} asChild variant="secondary" className="h-11 flex-auto gap-1.5 px-2 max-[359px]:[&_svg]:hidden"><Link to={`/add?${to}&${slot.query}`} state={{ from: "add" }}><Icon strokeWidth={1.5} />{label}</Link></Button>
               ))}
             </div>} />}
+      </Suspense>
     </Page>
   );
 }

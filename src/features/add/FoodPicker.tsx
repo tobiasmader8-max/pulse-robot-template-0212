@@ -119,11 +119,15 @@ export function FoodPicker({ onPick, onDirect, startScan = false, focusSearch = 
   const suggested = useLiveQuery(async () => {
     if (!meal) return [];
     const ids = usualFor(await db.entries.where("date").between(addDays(today, -USUAL_DAYS), today, true, true).toArray(), meal, today);
-    const found = await Promise.all(ids.map(async (id) => {
-      const food = await db.foods.get(id);
-      // Ein korrigiertes Lebensmittel tritt an die Stelle des Originals.
-      return food?.replacedBy ? { id: food.replacedBy, food: await db.foods.get(food.replacedBy), recipe: undefined } : { id, food, recipe: await db.recipes.get(id) };
-    }));
+    // Gebündelt statt einzeln lesen: Die Liste wartet auf dieses Ergebnis.
+    const [foods, recipes] = await Promise.all([db.foods.bulkGet(ids), db.recipes.bulkGet(ids)]);
+    const by = [...new Set(foods.flatMap((f) => f?.replacedBy ?? []))];
+    const newer = new Map((await db.foods.bulkGet(by)).map((f, i) => [by[i], f]));
+    // Ein korrigiertes Lebensmittel tritt an die Stelle des Originals.
+    const found = ids.map((id, i) => {
+      const r = foods[i]?.replacedBy;
+      return r ? { id: r, food: newer.get(r), recipe: undefined } : { id, food: foods[i], recipe: recipes[i] };
+    });
     return found.filter((f, i) => (f.food || f.recipe) && found.findIndex((x) => x.id === f.id) === i);
   }, [meal, today]);
   const often = useMemo(() => suggested && new Set(suggested.map((s) => s.id)), [suggested]);
@@ -135,7 +139,7 @@ export function FoodPicker({ onPick, onDirect, startScan = false, focusSearch = 
     if (tab === "recent") return db.foods.orderBy("lastUsed").reverse().filter((f) => !f.replacedBy).limit(30).toArray();
     if (tab === "favorite") return db.foods.where("favorite").equals(1).filter((f) => !f.replacedBy).sortBy("name");
     return db.foods.where("source").equals("own").sortBy("name");
-  }, [term, tab, often]);
+  }, [term, tab, term && often]);
   const replaced = useLiveQuery(async () => new Set((await db.foods.filter((f) => !!f.replacedBy).toArray()).map((f) => f.id)));
   const [all, setAll] = useState("");
   const bls = useQuery({ queryKey: ["bls"], queryFn: blsAll, staleTime: Infinity });

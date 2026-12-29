@@ -9,6 +9,7 @@ import { useScrollMemory } from "@/components/scroll-memory";
 import { CoveredContext, SheetHost, splitLocation } from "@/components/sheet";
 import { Toaster } from "@/components/ui/sonner";
 import { AddPage } from "@/features/add/AddPage";
+import { loadPaste, loadPhoto } from "@/features/add/load";
 import { ActivityPage } from "@/features/activity/ActivityPage";
 import { DiaryPage } from "@/features/diary/DiaryPage";
 import { EntryPage, FoodPage } from "@/features/product/FoodPage";
@@ -54,7 +55,11 @@ function Content() {
     if (settings === null) void ensureDefaults();
   }, [settings]);
   // Damit beim Wischen die Nachbarseite sofort da ist. Ohne Netz lädt der Tab beim Öffnen erneut.
-  useEffect(() => { void Promise.all([loadBody(), loadStats()]).catch(() => undefined); }, []);
+  // Etwas später, damit das Nachladen den ersten Aufbau des Tagebuchs nicht bremst.
+  useEffect(() => {
+    const t = setTimeout(() => void Promise.all([loadBody(), loadStats(), loadPhoto(), loadPaste()]).catch(() => undefined), 400);
+    return () => clearTimeout(t);
+  }, []);
   if (!settings) return null;
   return (
     <CoveredContext.Provider value={!!sheet}>
