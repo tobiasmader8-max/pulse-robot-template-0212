@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Star } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, TextButton, Total } from "@/components/kit";
+import { Card, Choice, Field, Fold, Hint, NoticeEmpty, NumField, Page, Section, Select, TextButton, Total } from "@/components/kit";
 import { useSheet } from "@/components/sheet";
 import { NutritionTable } from "@/components/NutritionTable";
 import { Button } from "@/components/ui/button";
@@ -22,12 +22,14 @@ export const validAmount = (n: number | undefined): n is number => n !== undefin
 function AmountInput({ basis, servings, value, onValue }: { basis: string; servings: Food["servings"]; value: number | undefined; onValue: (n?: number) => void }) {
   const [unit, setUnit] = useState(0);
   const size = unit === 0 ? 1 : servings[unit - 1].amount;
+  const pick = (u: number) => { setUnit(u); onValue(u === 0 ? value : servings[u - 1].amount); };
+  const units = [{ value: 0, label: basis === "ml" ? "Milliliter" : "Gramm", hint: undefined as string | undefined }, ...servings.slice(0, 3).map((s, i) => ({ value: i + 1, label: s.label, hint: `${fmt(s.amount, 1)} ${basis}` }))];
+  // Nebeneinander nur, was in eine Zeile passt. Lange Portionsnamen stehen im Menü.
+  const short = units.map((u) => u.label).join("").length + units.length * 4 <= 34;
   return (
     <div className="grid gap-3">
-      {servings.length > 0 && (
-        <Choice label="Einheit" value={unit} onChange={(u) => { setUnit(u); onValue(u === 0 ? value : servings[u - 1].amount); }}
-          options={[{ value: 0, label: basis === "ml" ? "Milliliter" : "Gramm" }, ...servings.slice(0, 3).map((s, i) => ({ value: i + 1, label: s.label, hint: `${fmt(s.amount, 1)} ${basis}` }))]} />
-      )}
+      {servings.length > 0 && (short ? <Choice label="Einheit" value={unit} onChange={pick} options={units} />
+        : <Select label="Einheit" value={String(unit)} onChange={(u) => pick(Number(u))} options={units.map((u) => ({ value: String(u.value), label: u.hint ? `${u.label}, ${u.hint}` : u.label }))} />)}
       <NumField key={unit} label="Menge" suffix={unit === 0 ? basis : "×"} value={value === undefined ? undefined : value / size} max={Math.floor(MAX / size)}
         onValue={(n) => onValue(n === undefined ? undefined : n * size)} />
     </div>

@@ -5,6 +5,7 @@ import { HashRouter, Navigate, Route, Routes, useLocation, useNavigationType } f
 import { toast } from "sonner";
 import { useRegisterSW } from "virtual:pwa-register/react";
 import { AppShell } from "@/components/AppShell";
+import { Upright } from "@/components/Upright";
 import { useScrollMemory } from "@/components/scroll-memory";
 import { CoveredContext, SheetHost, splitLocation } from "@/components/sheet";
 import { Toaster } from "@/components/ui/sonner";
@@ -99,6 +100,7 @@ const App = () => (
         <Content />
       </HashRouter>
       <UpdatePrompt />
+      <Upright />
       <Toaster position="bottom-center" visibleToasts={1} />
     </QueryClientProvider>
   </ThemeProvider>

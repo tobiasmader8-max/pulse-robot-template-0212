@@ -35,7 +35,7 @@ export function useSlot() {
 }
 
 export const MealChoice = ({ value, onChange }: { value: Meal; onChange: (m: Meal) => void }) => (
-  <Choice<Meal> wide hideLabel label="Mahlzeit" value={value} onChange={onChange} options={MEALS.map((m) => ({ value: m, label: { breakfast: "Frühstück", lunch: "Mittag", dinner: "Abend", snack: "Snack" }[m] }))} />
+  <Choice<Meal> wide hideLabel label="Mahlzeit" value={value} onChange={onChange} options={MEALS.map((m) => ({ value: m, label: { breakfast: "Frühstück", lunch: "Mittag", dinner: "Abend", snack: "Snack" }[m], color: `var(--${m})` }))} />
 );
 
 function QuickAdd({ onAdd }: { onAdd: (name: string, base: Nutrients) => Promise<unknown> }) {
@@ -111,7 +111,7 @@ export function AddPage() {
             recipes={(term) => <Recipes term={term} query={`?${slot.query}`} />}
             tools={<div className="mt-2 flex gap-2">
               {([["scan=food", "Foto", Camera], ["paste=1", "Text einfügen", ClipboardPaste], ["quick=1", "Nur Kalorien", Calculator]] as const).map(([to, label, Icon]) => (
-                <Button key={to} asChild variant="secondary" className="h-11 flex-auto gap-1.5 px-2 max-[359px]:[&_svg]:hidden"><Link to={`/add?${to}&${slot.query}`} state={{ from: "add" }}><Icon strokeWidth={1.5} />{label}</Link></Button>
+                <Button key={to} asChild variant="secondary" className="h-11 flex-auto gap-1.5 rounded-full px-2 max-[359px]:[&_svg]:hidden"><Link to={`/add?${to}&${slot.query}`} state={{ from: "add" }}><Icon strokeWidth={1.5} />{label}</Link></Button>
               ))}
             </div>} />}
       </Suspense>
