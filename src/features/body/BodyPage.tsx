@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { undoable } from "@/lib/notify";
 import { Chart, niceTicks } from "@/components/Chart";
 import { Card, Choice, Field, Hint, NoticeEmpty, NumField, Page, Section } from "@/components/kit";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -46,7 +47,7 @@ function WeightChart({ points }: { points: ReturnType<typeof weightTrend> }) {
   const first = points[0].date, span = Math.max(1, diffDays(points[points.length - 1].date, first));
   const u = (p: WeightPoint) => (points.length === 1 ? 0.5 : diffDays(p.date, first) / span);
   const values = points.flatMap((p) => [p.weight, p.trend]);
-  const ticks = niceTicks(Math.min(...values) - 0.5, Math.max(...values) + 0.5);
+  const ticks = niceTicks(Math.min(...values) - 0.5, Math.max(...values) + 0.5, 4, [1, 2, 5, 10]);
   return (
     <Chart label="Gewichtsverlauf" ticks={ticks} tickText={(n) => fmt(n, 1)} slots={points.map((p) => ({ x: u(p) }))}
       xLabels={points.length === 1 ? [{ x: 0.5, text: formatDate(first, "d. MMM") }] : [{ x: 0, text: formatDate(first, "d. MMM") }, { x: 1, text: formatDate(points[points.length - 1].date, "d. MMM") }]}
@@ -83,7 +84,7 @@ export default function BodyPage() {
           <EntryForm all={all} today={today} onSaved={() => setAdding(false)} />
         </DialogContent>
       </Dialog>
-      {all.length === 0 && <NoticeEmpty title="Noch keine Messung">Mit dem Plus oben rechts trägst du dein Gewicht ein</NoticeEmpty>}
+      {all.length === 0 && <NoticeEmpty title="Noch keine Messung">Hier stehen später dein Gewicht und deine Körpermaße<br /><Button className="mt-4 h-12" onClick={() => setAdding(true)}>Messung eintragen</Button></NoticeEmpty>}
       {last && (
         <Card>
           <p className="text-5xl font-semibold leading-none">{fmt(last.weight, 1)}<span className="ml-2 text-base font-normal text-muted-foreground">kg am {formatDate(last.date, "d. MMMM")}</span></p>
@@ -114,7 +115,7 @@ export default function BodyPage() {
                 <button type="button" aria-label={`Messung vom ${formatDate(m.date)} löschen`} className="-mr-3 grid size-11 place-items-center rounded-lg text-muted-foreground" onClick={async () => {
                   await db.measurements.delete(m.date);
                   await refreshTargets();
-                  toast("Messung gelöscht", { action: { label: "Rückgängig", onClick: () => void db.measurements.put(m).then(refreshTargets) } });
+                  undoable("Messung gelöscht", () => db.measurements.put(m).then(refreshTargets));
                 }}><Trash2 className="size-4" strokeWidth={1.5} /></button>
               </li>
             ))}

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isISODate } from "./dates";
 import { db, BODY_KEYS, MEALS, MEAL_LABEL, type Entry } from "./db";
 import { writeTargets } from "./goal";
+import { clearRecipeDrafts } from "./recipe-draft";
 import { DAY_TYPES, DEFAULT_GOAL, goalFromTargets, MAIN_KEYS, NUTRIENT_KEYS, NUTRIENTS, nutrientsOf, sameGoals, type DayType, type GoalConfig } from "./nutrition";
 
 const pos = z.number().finite().nonnegative();
@@ -9,7 +10,7 @@ const date = z.string().refine(isISODate);
 const nutrients = z.object(Object.fromEntries(NUTRIENT_KEYS.map((k) => [k, pos.optional()])));
 const item = {
   name: z.string(), brand: z.string().optional(), unit: z.enum(["g", "ml", "portion", "quick"]),
-  foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(), alcohol: pos.optional(),
+  foodId: z.string().optional(), recipeId: z.string().optional(), amount: pos, base: nutrients, baseAmount: z.number().positive(), alcohol: pos.optional(), partial: z.boolean().optional(),
 };
 const target = z.object({ kcal: z.number().positive(), protein: pos, carbs: pos, fat: pos });
 const goal = z.object({
@@ -26,7 +27,7 @@ const schema = z.object({
       barcode: z.string().optional(), basis: z.enum(["g", "ml"]), per100: nutrients,
       servings: z.array(z.object({ label: z.string(), amount: z.number().positive() })),
       image: z.string().startsWith("https://").optional(), updatedAt: pos, lastUsed: pos.optional(), lastAmount: pos.optional(), alcohol: pos.optional(),
-      favorite: z.union([z.literal(0), z.literal(1)]).optional(),
+      favorite: z.union([z.literal(0), z.literal(1)]).optional(), replacedBy: z.string().optional(),
     })),
     entries: z.array(z.object({ ...item, id: z.string(), date, meal: z.enum(MEALS), createdAt: pos })),
     recipes: z.array(z.object({
@@ -91,6 +92,16 @@ export function parseBackup(text: string) {
   return res.success ? res.data.data : undefined;
 }
 
+/** Wann das Backup entstand, falls es das sagt. */
+export function backupDate(text: string) {
+  try {
+    const at = new Date((JSON.parse(text) as { exportedAt?: string }).exportedAt ?? "");
+    return Number.isNaN(at.getTime()) ? undefined : at;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Ersetzt alle Daten in einem Schritt; bei einem Fehler bleibt der alte Stand erhalten. */
 export async function importBackup(data: NonNullable<ReturnType<typeof parseBackup>>) {
   await db.transaction("rw", tables(), async () => {
@@ -107,7 +118,10 @@ export async function importBackup(data: NonNullable<ReturnType<typeof parseBack
   });
 }
 
-export const wipe = () => db.transaction("rw", tables(), async () => void (await Promise.all(tables().map((t) => t.clear()))));
+export const wipe = async () => {
+  await db.transaction("rw", tables(), async () => void (await Promise.all(tables().map((t) => t.clear()))));
+  clearRecipeDrafts();
+};
 
 const cell = (v: string) => {
   const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;

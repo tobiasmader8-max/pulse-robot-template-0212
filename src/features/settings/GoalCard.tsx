@@ -9,19 +9,26 @@ const ROWS = [["protein", "Eiweiß"], ["carbs", "Kohlenhydrate"], ["fat", "Fett"
 /** undefined heißt: Feld ist gerade leer. */
 type Draft = { [K in keyof Omit<GoalConfig, "mode" | "pct" | "grams">]: number | undefined } & Pick<GoalConfig, "mode"> & { pct: Partial<GoalConfig["pct"]>; grams: Partial<GoalConfig["grams"]> };
 
+type Edit = { g: Draft; kg?: number };
+
 export function GoalCard({ goals, weight, initial }: { goals: Goals; weight?: number; initial: string | null }) {
   const [type, setType] = useState<DayType>(DAY_TYPES.find((t) => t === initial) ?? "rest");
+  // Ungespeichertes je Tagesart, damit der Wechsel zu einer anderen nichts verwirft.
+  const [open, setOpen] = useState<Partial<Record<DayType, Edit>>>({});
+  const saved = { g: goals[type], kg: weight };
+  const change = (next: Edit) => setOpen((old) => ({ ...old, [type]: JSON.stringify(next) === JSON.stringify(saved) ? undefined : next }));
   return (
     <Card className="grid gap-4">
-      <Select<DayType> label="Tagesart" value={type} onChange={setType} options={DAY_TYPES.map((t) => ({ value: t, label: DAY_LABEL[t] }))} />
-      <GoalForm key={JSON.stringify([type, goals[type], weight])} type={type} goal={goals[type]} weight={weight} />
+      <Select<DayType> label="Tagesart" value={type} onChange={setType} options={DAY_TYPES.map((t) => ({ value: t, label: open[t] ? `${DAY_LABEL[t]}, geändert` : DAY_LABEL[t] }))} />
+      <GoalForm key={type} type={type} goal={goals[type]} edit={open[type] ?? saved} changed={!!open[type]} onChange={change} onSaved={() => setOpen((old) => ({ ...old, [type]: undefined }))} />
     </Card>
   );
 }
 
-function GoalForm({ type, goal, weight }: { type: DayType; goal: GoalConfig; weight?: number }) {
-  const [g, setG] = useState<Draft>(goal);
-  const [kg, setKg] = useState(weight);
+function GoalForm({ type, goal, edit, changed, onChange, onSaved }: { type: DayType; goal: GoalConfig; edit: Edit; changed: boolean; onChange: (e: Edit) => void; onSaved: () => void }) {
+  const { g, kg } = edit;
+  const setG = (f: (old: Draft) => Draft) => onChange({ g: f(g), kg });
+  const setKg = (next?: number) => onChange({ g, kg: next });
   const set = (x: Partial<Draft>) => setG((old) => ({ ...old, ...x }));
   const byKg = g.mode === "kg", byGrams = g.mode === "grams";
   const total = ROWS.reduce((a, [k]) => a + (g.pct[k] ?? 0), 0);
@@ -60,6 +67,7 @@ function GoalForm({ type, goal, weight }: { type: DayType; goal: GoalConfig; wei
       carbShare: g.carbShare !== undefined && g.carbShare <= 100 ? g.carbShare : goal.carbShare,
       pct: pctOk ? { protein: g.pct.protein ?? 0, carbs: g.pct.carbs ?? 0, fat: g.pct.fat ?? 0 } : goal.pct,
     }, byKg ? kg : undefined);
+    onSaved();
     toast(`${DAY_LABEL[type]} gespeichert`);
   };
 
@@ -113,6 +121,7 @@ function GoalForm({ type, goal, weight }: { type: DayType; goal: GoalConfig; wei
           </table>
         ) : <Hint>{problem}</Hint>}
       </div>
+      {changed && <p role="status" className="text-sm">Noch nicht gespeichert</p>}
       <Button className="h-12 text-base" disabled={!result} onClick={save}>Speichern</Button>
     </div>
   );

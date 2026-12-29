@@ -67,7 +67,7 @@ export function AiCard({ ai }: { ai?: AiConfig }) {
       ) : (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <Field label={`API-Schlüssel für ${AI[id].label}`} type="password" autoCapitalize="none" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
-          <Hint>Schlüssel erstellen: <a className="underline underline-offset-4" href={AI[id].keyUrl} target="_blank" rel="noreferrer">{new URL(AI[id].keyUrl).host}</a></Hint>
+          <Hint>Schlüssel erstellen: <a className="-my-3 inline-block py-3 underline underline-offset-4" href={AI[id].keyUrl} target="_blank" rel="noreferrer">{new URL(AI[id].keyUrl).host}</a></Hint>
           <Button type="submit" className="h-12" disabled={busy || !key.trim()}>{busy ? "Wird geprüft" : "Prüfen und speichern"}</Button>
         </form>
       )}

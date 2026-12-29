@@ -63,7 +63,7 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
     });
     toast(ready.length === 1 ? `${ready[0].name} eingetragen, Tagesziel berechnet` : `${ready.length} Trainings eingetragen, Tagesziele berechnet`);
     const last = dates[dates.length - 1];
-    navigate(last === today ? "/" : `/?date=${last}`);
+    navigate(last === today ? "/" : `/?date=${last}`, { replace: true });
   };
 
   return (
@@ -90,7 +90,7 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
         <div key={r.id} className="border-t pt-3">
           <p className="font-medium">{r.name}</p>
           <p className="mb-2 text-sm text-muted-foreground">{formatDate(r.date)}, {r.minutes} Minuten<br />{r.info}</p>
-          <NumField label="Verbrannt, ohne Ruheverbrauch" suffix="kcal" value={r.kcal} onValue={(kcal) => setRows((old) => old.map((x) => (x.id === r.id ? { ...x, kcal } : x)))} />
+          <NumField label="Verbrannt, ohne Ruheverbrauch" suffix="kcal" max={10_000} value={r.kcal} onValue={(kcal) => setRows((old) => old.map((x) => (x.id === r.id ? { ...x, kcal } : x)))} />
         </div>
       ))}
       {rows.length > 0 && <Button className="h-12 text-base" disabled={ready.length !== rows.length} onClick={() => void save()}>Training übernehmen</Button>}

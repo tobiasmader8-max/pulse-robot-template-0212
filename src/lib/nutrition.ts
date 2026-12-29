@@ -176,8 +176,9 @@ export const fmtNutrient = (k: NutrientKey, v: number | undefined) =>
     ? "keine Angabe"
     : `${k === "kcal" ? fmt(v) : fmt(v, v < 1 || k === "salt" ? 2 : 1)} ${NUTRIENTS[k].unit}`;
 
-/** Liest "1,5" und "1.5". Leer oder ungültig ergibt undefined. */
+/** Liest "1,5", "1.5" und mit Tausenderpunkt "1.200". Leer oder ungültig ergibt undefined. */
 export function parseNum(s: string): number | undefined {
-  const t = s.trim().replace(",", ".");
+  const raw = s.trim();
+  const t = (/^[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(raw) ? raw.replace(/\./g, "") : raw).replace(",", ".");
   return /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : undefined;
 }

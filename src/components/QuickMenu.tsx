@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, CookingPot, Plus, ScanBarcode, Search } from "lucide-react";
+import { Camera, Plus, ScanBarcode, Search, Soup } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { isISODate } from "@/lib/dates";
+import { isMeal } from "@/lib/db";
 import { aiOrder } from "@/lib/ai";
 import { useSettings } from "@/lib/db";
 import { putPhoto } from "@/lib/photo-inbox";
@@ -28,17 +29,30 @@ export function QuickMenu() {
     return () => window.removeEventListener("keydown", esc);
   }, [open]);
 
+  // Solange der Bogen offen ist, bleibt die Seite dahinter stehen.
+  useEffect(() => {
+    if (!open) return;
+    const stay = (e: Event) => e.preventDefault();
+    document.addEventListener("touchmove", stay, { passive: false });
+    document.addEventListener("wheel", stay, { passive: false });
+    return () => {
+      document.removeEventListener("touchmove", stay);
+      document.removeEventListener("wheel", stay);
+    };
+  }, [open]);
+
   // Wer im Tagebuch einen anderen Tag ansieht, trägt auch dort ein.
-  const date = new URLSearchParams(search).get("date"), day = isISODate(date) ? `&date=${date}` : "";
+  const params = new URLSearchParams(search), date = params.get("date"), meal = params.get("meal");
+  const slot = [isISODate(date) && `date=${date}`, isMeal(meal) && `meal=${meal}`].filter(Boolean).join("&"), more = slot && `&${slot}`;
   const items = [
-    { to: `/add?scan=1${day}`, label: "Barcode", icon: ScanBarcode, at: "-translate-x-[116px] -translate-y-[88px]" },
-    { to: `/add?scan=food${day}`, label: "KI-Foto", icon: Camera, at: "-translate-x-[42px] -translate-y-[140px]" },
-    { to: `/add?search=1${day}`, label: "Suche", icon: Search, at: "translate-x-[42px] -translate-y-[140px]" },
-    { to: "/recipes", label: "Rezeptbuch", icon: CookingPot, at: "translate-x-[116px] -translate-y-[88px]" },
+    { to: `/add?scan=1${more}`, label: "Barcode", icon: ScanBarcode, at: "-translate-x-[116px] -translate-y-[88px]" },
+    { to: `/add?scan=food${more}`, label: "Foto", icon: Camera, at: "-translate-x-[42px] -translate-y-[140px]" },
+    { to: `/add?search=1${more}`, label: "Suche", icon: Search, at: "translate-x-[42px] -translate-y-[140px]" },
+    { to: `/recipes${slot && `?${slot}`}`, label: "Rezepte", icon: Soup, at: "translate-x-[116px] -translate-y-[88px]" },
   ];
   return (
     <>
-      <div aria-hidden onClick={() => setOpen(false)} className={cn("pointer-events-auto fixed inset-0 -z-20 bg-background/75 backdrop-blur-sm transition-[opacity,visibility] duration-150", !open && "invisible opacity-0")} />
+      <div aria-hidden data-quick-open={open || undefined} onClick={() => setOpen(false)} className={cn("pointer-events-auto fixed inset-0 -z-20 bg-background/75 backdrop-blur-sm transition-[opacity,visibility] duration-150", !open && "invisible opacity-0")} />
       <div className="relative grid place-items-center">
         <button ref={button} type="button" aria-expanded={open} aria-controls="quick-menu" onClick={() => setOpen(!open)} className="grid size-12 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-150 active:scale-95">
           <Plus className={cn("size-6 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-45")} strokeWidth={1.5} aria-hidden />
@@ -50,7 +64,7 @@ export function QuickMenu() {
               <Link to={to} onClick={(e) => {
                 setOpen(false);
                 // Das iPhone öffnet die Kamera nur direkt aus dem Antippen heraus. Ohne Schlüssel erklärt die Seite, was fehlt.
-                if (label === "KI-Foto" && canShoot) { e.preventDefault(); camera.current?.click(); }
+                if (label === "Foto" && canShoot) { e.preventDefault(); camera.current?.click(); }
               }} className="pointer-events-auto flex w-[72px] flex-col items-center gap-1 rounded-lg text-xs font-medium">
                 <span className="grid size-14 place-items-center glass rounded-full"><Icon className="size-6" strokeWidth={1.5} aria-hidden /></span>
                 {label}
@@ -61,7 +75,7 @@ export function QuickMenu() {
         <input ref={camera} type="file" accept="image/*" capture="environment" hidden data-testid="quick-camera" onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (f) { putPhoto(f); navigate(`/add?scan=food${day}`); }
+          if (f) { putPhoto(f); navigate(`/add?scan=food${more}`); }
         }} />
       </div>
     </>

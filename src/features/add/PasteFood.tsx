@@ -57,7 +57,7 @@ export function PasteFood({ onAdd }: { onAdd: (items: Item[]) => Promise<unknown
   return (
     <div className="grid gap-3">
       <Card className="grid gap-3">
-      <Button className="h-12 text-base" onClick={() => void clipboard()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage einfügen</Button>
+      <Button className="h-12 px-2 text-base" onClick={() => void clipboard()}><ClipboardPaste strokeWidth={1.5} />Aus Zwischenablage einfügen</Button>
       {denied && <Hint tone="warn">Die Zwischenablage ist nicht lesbar. Halte das Textfeld gedrückt und tippe auf „Einsetzen“.</Hint>}
       <label className="block"><span className="mb-1 block text-sm text-muted-foreground">Antwort mit Nährwerten</span>
         <Textarea value={text} rows={rows.length ? 3 : 7} spellCheck={false} className="rounded-lg bg-card text-base"

@@ -46,10 +46,12 @@ export function dayGoal(rows: TargetRow[], date: ISODate, chosen: Day["type"] | 
   const fit = activities.filter((a) => a.fit);
   const auto = chosen === "fit" && fit.length > 0;
   const type: DayType | "fit" = auto ? "fit" : chosen === "fit" ? "rest" : (chosen ?? "rest");
+  /** Selbst gewählt? Sonst gilt der Pausetag nur als Vorgabe. */
+  const picked = auto || (!!chosen && chosen !== "fit");
   const base = targetFor(rows, date, type === "fit" ? "rest" : type);
   if (!base) return undefined;
   const training = auto ? kcal(fit) : 0;
   const target = { ...base, kcal: base.kcal + training, carbs: base.carbs + Math.round(training / KCAL_PER_G.carbs) };
   const sport = countsSport(settings, base.typed) ? kcal(auto ? activities.filter((a) => !a.fit) : activities) : 0;
-  return { type, hasFit: fit.length > 0, base, training, target, sport, budget: target.kcal + sport };
+  return { type, picked, hasFit: fit.length > 0, base, training, target, sport, budget: target.kcal + sport };
 }

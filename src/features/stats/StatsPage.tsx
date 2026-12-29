@@ -6,7 +6,9 @@ import { formatDate, lastDays, useToday } from "@/lib/dates";
 import { db, useSettings, useTargets, type Entry } from "@/lib/db";
 import { HabitCalendar } from "./HabitCalendar";
 import { dayGoal } from "@/lib/goal";
-import { fmt, nutrientsOf, streak, sum } from "@/lib/nutrition";
+import { DAY_LABEL, DAY_TYPES, fmt, nutrientsOf, streak, sum } from "@/lib/nutrition";
+
+const MACROS = [["carbs", "Kohlenhydrate"], ["protein", "Eiweiß"], ["fat", "Fett"]] as const;
 
 export default function StatsPage() {
   const today = useToday();
@@ -27,12 +29,23 @@ export default function StatsPage() {
   const rows = days.map((date) => {
     const goal = dayGoal(targets, date, data.days.get(date)?.type, data.activities.filter((a) => a.date === date), settings)!;
     const entries = byDay.get(date);
-    return { date, budget: goal.budget, partly: !!data.days.get(date)?.incomplete, total: entries && sum(entries.map(nutrientsOf)).total };
+    const all = entries && sum(entries.map(nutrientsOf));
+    return { date, budget: goal.budget, target: goal.target, type: goal.base.typed ? (goal.picked ? goal.type : "none") : undefined, partly: !!data.days.get(date)?.incomplete, total: all?.total, known: all?.known, count: all?.count ?? 0 };
   });
-  const logged = rows.filter((r) => r.total && !r.partly), partly = rows.filter((r) => r.total && r.partly).length;
+  // Der heutige Tag ist noch nicht zu Ende und würde den Schnitt drücken.
+  const complete = rows.filter((r) => r.total && !r.partly), logged = complete.filter((r) => r.date !== today), partly = rows.filter((r) => r.total && r.partly).length;
   const n = logged.length;
   const avg = (f: (r: (typeof rows)[number]) => number) => logged.reduce((a, r) => a + f(r), 0) / Math.max(n, 1);
   const kcal = avg((r) => r.total!.kcal ?? 0), budget = avg((r) => r.budget);
+  const macros = MACROS.map(([k, label]) => {
+    const known = logged.filter((r) => r.total![k] !== undefined);
+    return { k, label, value: known.length ? known.reduce((a, r) => a + r.total![k]!, 0) / known.length : undefined, goal: avg((r) => r.target[k]) };
+  });
+  const gaps = logged.reduce((a, r) => a + r.count - Math.min(...(["kcal", "carbs", "protein", "fat"] as const).map((k) => r.known?.[k] ?? 0)), 0);
+  const types = ([...DAY_TYPES, "fit", "none"] as const).map((t) => {
+    const list = logged.filter((r) => r.type === t), mean = (f: (r: (typeof rows)[number]) => number) => list.reduce((a, r) => a + f(r), 0) / list.length;
+    return { t, label: t === "fit" ? "Aus FIT-Datei" : t === "none" ? "Nicht gewählt" : DAY_LABEL[t], n: list.length, kcal: mean((r) => r.total!.kcal ?? 0), goal: mean((r) => r.budget) };
+  }).filter((x) => x.n);
   const run = streak(data.dates, today);
   const ticks = niceTicks(0, Math.max(...rows.map((r) => Math.max(r.budget, r.total?.kcal ?? 0))) * 1.05);
   const band = 1 / rows.length;
@@ -43,7 +56,7 @@ export default function StatsPage() {
         <>
           <Card className="mt-2">
             <p className="text-5xl font-semibold leading-none">{n ? fmt(kcal) : "–"}<span className="ml-2 text-base font-normal text-muted-foreground">kcal am Tag</span></p>
-            <p className="mt-3 text-sm text-muted-foreground">{n ? `Schnitt aus ${n} ${n === 1 ? "erfasstem Tag" : "erfassten Tagen"}, ${fmt(Math.abs(kcal - budget))} kcal ${kcal > budget ? "über" : "unter"} dem Ziel` : "Noch kein vollständiger Tag"}{partly > 0 && `, ${partly} ${partly === 1 ? "unvollständiger" : "unvollständige"} nicht mitgezählt`}</p>
+            <p className="mt-3 text-balance text-sm text-muted-foreground">{n ? `Schnitt aus ${n} ${n === 1 ? "erfasstem Tag" : "erfassten Tagen"} ohne heute, ${fmt(Math.abs(kcal - budget))} kcal ${kcal > budget ? "über" : "unter"} dem Ziel` : "Noch kein abgeschlossener Tag, heute zählt ab morgen mit"}{partly > 0 && `, ${partly} ${partly === 1 ? "unvollständiger" : "unvollständige"} nicht mitgezählt`}</p>
             <div className="mt-4">
               <p className="mb-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground"><span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm bg-needle" />Heute</span><span className="flex items-center gap-2"><span aria-hidden className="w-4 border-t-2 border-dashed border-foreground" />Ziel</span>{partly > 0 && <span className="flex items-center gap-2"><span aria-hidden className="size-2.5 rounded-sm border border-dashed border-muted-foreground" />Unvollständig</span>}</p>
               <Chart key={range} label="Kalorien pro Tag" ticks={ticks} tickText={(v) => fmt(v)} slots={rows.map((_, i) => ({ x: (i + 0.5) * band }))}
@@ -63,9 +76,28 @@ export default function StatsPage() {
               </Chart>
             </div>
           </Card>
+          {n > 0 && (
+            <Card className="mt-3 py-1">
+              <table className="w-full text-sm tabular-nums">
+                <caption className="sr-only">Nährwerte im Schnitt pro Tag</caption>
+                <thead><tr className="text-right text-muted-foreground"><th className="py-2 text-left font-normal">Am Tag</th><th className="font-normal">Schnitt</th><th className="font-normal">Ziel</th></tr></thead>
+                <tbody>{macros.map((m) => <tr key={m.k} className="border-t text-right"><th scope="row" className="py-3 text-left font-medium">{m.label}</th><td className="font-medium">{m.value === undefined ? "keine Angabe" : `${fmt(m.value)} g`}</td><td className="text-muted-foreground">{fmt(m.goal)} g</td></tr>)}</tbody>
+              </table>
+              {gaps > 0 && <p className="border-t py-3 text-sm text-muted-foreground">{gaps === 1 ? "Bei einem Eintrag" : `Bei ${gaps} Einträgen`} fehlen Angaben, der Schnitt ist dort zu niedrig</p>}
+            </Card>
+          )}
+          {types.length > 0 && (
+            <Card className="mt-3 py-1">
+              <table className="w-full text-sm tabular-nums">
+                <caption className="sr-only">Kalorien im Schnitt je Tagesart</caption>
+                <thead><tr className="text-right text-muted-foreground"><th className="py-2 text-left font-normal">Tagesart</th><th className="px-2 font-normal">Tage</th><th className="px-2 font-normal">kcal</th><th className="font-normal">Ziel</th></tr></thead>
+                <tbody>{types.map((x) => <tr key={x.t} className="border-t text-right"><th scope="row" className="py-3 text-left font-medium">{x.label}</th><td className="px-2">{x.n}</td><td className="px-2 font-medium">{fmt(x.kcal)}</td><td className="text-muted-foreground">{fmt(x.goal)}</td></tr>)}</tbody>
+              </table>
+            </Card>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-3">
             <Card><p className="text-sm text-muted-foreground">In Folge erfasst</p><p className="mt-1 text-3xl font-semibold">{run} <span className="text-base font-normal">{run === 1 ? "Tag" : "Tage"}</span></p></Card>
-            <Card><p className="text-sm text-muted-foreground">Erfasste Tage</p><p className="mt-1 text-3xl font-semibold">{n} <span className="whitespace-nowrap text-base font-normal">von {range}</span></p></Card>
+            <Card><p className="text-sm text-muted-foreground">Erfasste Tage</p><p className="mt-1 text-3xl font-semibold">{complete.length} <span className="whitespace-nowrap text-base font-normal">von {range}</span></p></Card>
           </div>
         </>
       )}
