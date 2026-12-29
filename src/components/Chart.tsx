@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from "react";
 import { Fold } from "./kit";
+import { useWidth } from "./use-width";
 
-export const CW = 360, CH = 200;
+const CH = 200;
 const PAD = { l: 40, r: 8, t: 12, b: 24 };
 
-export function niceTicks(min: number, max: number, count = 4) {
+export function niceTicks(min: number, max: number, count = 4, steps = [1, 2, 2.5, 5, 10]) {
   const rawStep = Math.max(max - min, 1e-6) / count;
   const mag = 10 ** Math.floor(Math.log10(rawStep));
-  const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= rawStep)!;
+  const step = steps.map((s) => s * mag).find((s) => s >= rawStep)!;
   const lo = Math.floor(min / step + 1e-9) * step;
   const n = Math.ceil((max - lo) / step - 1e-9);
   return Array.from({ length: n + 1 }, (_, i) => lo + i * step);
@@ -20,6 +21,7 @@ export function Chart({ label, ticks, tickText, slots, xLabels, children, tip, t
   tip: (i: number) => ReactNode; table: { head: string[]; rows: string[][] };
 }) {
   const [active, setActive] = useState<number>();
+  const [ref, CW] = useWidth<SVGSVGElement>();
   const lo = ticks[0], hi = ticks[ticks.length - 1];
   const y = (v: number) => PAD.t + (1 - (v - lo) / (hi - lo)) * (CH - PAD.t - PAD.b);
   const x = (u: number) => PAD.l + u * (CW - PAD.l - PAD.r);
@@ -34,7 +36,7 @@ export function Chart({ label, ticks, tickText, slots, xLabels, children, tip, t
   return (
     <figure>
       <div aria-live="polite" className="min-h-10 text-sm tabular-nums">{shown === undefined ? <span className="text-muted-foreground">Tippe ins Diagramm für einzelne Werte</span> : tip(shown)}</div>
-      <svg viewBox={`0 0 ${CW} ${CH}`} className="w-full touch-pan-y rounded-lg" role="group" aria-label={`${label}. Mit den Pfeiltasten durchgehen, alle Werte stehen in der Tabelle darunter.`} tabIndex={0}
+      <svg ref={ref} viewBox={`0 0 ${CW} ${CH}`} className="w-full touch-pan-y rounded-lg" role="group" aria-label={`${label}. Mit den Pfeiltasten durchgehen, alle Werte stehen in der Tabelle darunter.`} tabIndex={0}
         onPointerDown={at} onPointerMove={(e) => (e.pointerType === "mouse" || e.buttons) && at(e)}
         onKeyDown={(e) => {
           const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;

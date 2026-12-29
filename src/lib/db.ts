@@ -29,6 +29,8 @@ export type Food = {
   lastUsed?: number;
   lastAmount?: number;
   favorite?: 0 | 1;
+  /** Kennung der eigenen Korrektur. Das Original erscheint dann nicht mehr in Listen. */
+  replacedBy?: string;
 };
 
 export const MEALS = ["breakfast", "lunch", "dinner", "snack"] as const;
@@ -44,7 +46,7 @@ export const mealByTime = (h = new Date().getHours()): Meal =>
   h >= 4 && h < 11 ? "breakfast" : h >= 11 && h < 15 ? "lunch" : h >= 17 && h < 22 ? "dinner" : "snack";
 
 export type Unit = "g" | "ml" | "portion" | "quick";
-export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodId?: string; recipeId?: string; alcohol?: number };
+export type Item = Portioned & { name: string; brand?: string; unit: Unit; foodId?: string; recipeId?: string; alcohol?: number; /** Bei Zutaten des Rezepts fehlen Kalorien, die Summe ist zu niedrig */ partial?: boolean };
 /** Einträge tragen eine Kopie der Nährwerte, damit alte Tage unverändert bleiben. */
 export type Entry = Item & { id: string; date: ISODate; meal: Meal; createdAt: number };
 /** recipe = wird als Portion eingetragen, meal = trägt alle Zutaten einzeln ein */
@@ -124,10 +126,30 @@ export async function saveFood(food: Food) {
       favorite: food.favorite ?? old?.favorite,
       lastUsed: food.lastUsed ?? old?.lastUsed,
       lastAmount: food.lastAmount ?? old?.lastAmount,
+      replacedBy: food.replacedBy ?? old?.replacedBy,
     });
   });
   return food;
 }
+
+/** Speichert eine Korrektur als eigenes Lebensmittel und blendet das Original aus. */
+export const correctFood = (food: Food, original: string) =>
+  db.transaction("rw", db.foods, async () => {
+    await db.foods.update(original, { replacedBy: food.id });
+    return saveFood(food);
+  });
+
+/** Löscht ein eigenes Lebensmittel. Ein damit korrigiertes Original ist wieder zu sehen. Liefert, wie man es zurückholt. */
+export const deleteFood = (food: Food) =>
+  db.transaction("rw", db.foods, async () => {
+    const originals = (await db.foods.filter((f) => f.replacedBy === food.id).toArray()).map((f) => f.id);
+    await db.foods.delete(food.id);
+    for (const id of originals) await db.foods.update(id, { replacedBy: undefined });
+    return () => db.transaction("rw", db.foods, async () => {
+      await db.foods.put(food);
+      for (const id of originals) await db.foods.update(id, { replacedBy: food.id });
+    });
+  });
 
 export const foodItem = (food: Food, amount: number): Item => ({
   name: food.name,

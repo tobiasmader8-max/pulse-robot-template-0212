@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 const MS = 280;
 /** Am linken Rand gehört die Geste dem iPhone (Zurück), im Diagramm wählt der Finger Werte, offene Fenster bleiben stehen. */
 const EDGE = 24;
-const BLOCKED = "[role=dialog],[role=alertdialog],[role=listbox],[role=menu]";
+const BLOCKED = "[role=dialog],[role=alertdialog],[role=listbox],[role=menu],[data-quick-open]";
 
 /**
  * Wischen zwischen den Tabs. Die Nachbarseite liegt während der Geste neben der aktuellen und folgt dem Finger.

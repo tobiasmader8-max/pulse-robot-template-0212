@@ -1,7 +1,8 @@
-import { Fragment, Suspense, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, type ReactNode } from "react";
 import { BarChart3, BookOpen, Soup, Weight } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { QuickMenu } from "@/components/QuickMenu";
+import { clearBatch } from "@/features/add/log";
 import { useTabSwipe } from "@/components/tab-swipe";
 import { useKeyboard } from "@/components/use-keyboard";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,8 @@ export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
   const { box, index, peek, going } = useTabSwipe(PATHS, pathname);
   // Ein geöffnetes Rezept gehört in der Leiste weiter zu Rezepte.
   const active = going ?? TABS.findIndex((t) => pathname === t.to || (t.to !== "/" && pathname.startsWith(`${t.to}/`)));
+  // Wer das Eintragen verlässt, fängt danach neu an zu zählen. Das Tagebuch hebt die Einträge vorher selbst hervor.
+  useEffect(() => { if (pathname === "/body" || pathname === "/stats") clearBatch(); }, [pathname]);
   return (
     <>
       {index < 0 ? <Outlet /> : (
@@ -49,7 +52,7 @@ export function AppShell({ pages }: { pages: Record<string, ReactNode> }) {
               e.preventDefault();
               window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
               if (search) navigate(to, { replace: true });
-            }} aria-current={i === active ? "page" : undefined} className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.75rem] text-[11px] leading-none text-foreground", i === active && "font-semibold")}>
+            }} aria-current={i === active ? "page" : undefined} className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-[1.75rem] text-[11px] leading-none text-foreground max-[359px]:text-[10px] max-[359px]:tracking-tight", i === active && "font-semibold")}>
               <Icon className="size-5" strokeWidth={1.5} aria-hidden />
               {label}
             </Link>

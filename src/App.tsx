@@ -16,6 +16,7 @@ import { OwnFoodPage } from "@/features/product/OwnFoodForm";
 import RecipesPage from "@/features/recipes/RecipesPage";
 import { useSettings } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
+import { clearUndoable } from "@/lib/notify";
 
 const loadBody = () => import("@/features/body/BodyPage"), loadStats = () => import("@/features/stats/StatsPage");
 const BodyPage = lazy(loadBody);
@@ -43,7 +44,12 @@ function Content() {
   const settings = useSettings();
   const location = useLocation();
   const { page, sheet } = useMemo(() => splitLocation(location), [location]);
-  useScrollMemory(page, useNavigationType());
+  const kind = useNavigationType();
+  useScrollMemory(page, kind);
+  // Eine alte Meldung läge sonst über dem Knopf des nächsten Formulars. Zurück lässt sie stehen, dort ist sie gerade erst erschienen.
+  useEffect(() => {
+    if (kind === "PUSH" && (/^\/(food|entry|activity|recipes\/.)/.test(location.pathname) || /[?&](scan|paste|quick|zutat)=/.test(location.search))) clearUndoable();
+  }, [kind, location]);
   useEffect(() => {
     if (settings === null) void ensureDefaults();
   }, [settings]);
@@ -88,7 +94,7 @@ const App = () => (
         <Content />
       </HashRouter>
       <UpdatePrompt />
-      <Toaster position="bottom-center" />
+      <Toaster position="bottom-center" visibleToasts={1} />
     </QueryClientProvider>
   </ThemeProvider>
 );

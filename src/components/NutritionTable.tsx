@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { TextButton } from "./kit";
-import { fmtNutrient, MAIN_KEYS, metaOf, MICRO_KEYS, scale, type Nutrients } from "@/lib/nutrition";
+import { fmtNutrient, MAIN_KEYS, metaOf, MICRO_KEYS, scale, type NutrientKey, type Nutrients } from "@/lib/nutrition";
 import { cn } from "@/lib/utils";
 
+/** Aus wie vielen Posten eine Summe stammt. Leer, wenn alle eine Angabe haben. */
+export const coverage = (known: number | undefined, count: number, what = "Einträgen") => (count && known && known < count ? `aus ${known} von ${count} ${what}` : undefined);
+
 /** Nährwerttabelle, die Überschrift kommt vom Abschnitt darum. */
-export function NutritionTable({ base, baseLabel, factor, amountLabel }: { base: Nutrients; baseLabel: string; factor?: number; amountLabel?: string }) {
+export function NutritionTable({ base, baseLabel, factor, amountLabel, from }: { base: Nutrients; /** Bei Summen: wie viele Posten je Nährstoff eine Angabe haben */ from?: { known: Partial<Record<NutrientKey, number>>; count: number; what?: string }; baseLabel: string; factor?: number; amountLabel?: string }) {
   const [all, setAll] = useState(false);
   const mine = factor === undefined ? undefined : scale(base, factor);
   const micros = MICRO_KEYS.filter((k) => base[k] !== undefined);
@@ -23,8 +26,8 @@ export function NutritionTable({ base, baseLabel, factor, amountLabel }: { base:
         <tbody>
           {keys.map((k) => (
             <tr key={k} className="border-b text-right tabular-nums last:border-0">
-              <th scope="row" className={cn("py-2 text-left font-normal", metaOf(k).indent ? "pl-4 text-muted-foreground" : "font-medium")}>{metaOf(k).label}</th>
-              <td className="py-2 text-muted-foreground">{fmtNutrient(k, base[k])}</td>
+              <th scope="row" className={cn("py-2 text-left font-normal", metaOf(k).indent ? "pl-4 text-muted-foreground" : "font-medium")}>{metaOf(k).label}{from && coverage(from.known[k], from.count, from.what) && <span className="block text-muted-foreground">{coverage(from.known[k], from.count, from.what)}</span>}</th>
+              <td className="whitespace-nowrap py-2 pl-2 text-muted-foreground">{fmtNutrient(k, base[k])}</td>
               {mine && <td className="py-2 font-medium">{base[k] === undefined ? <span aria-label="keine Angabe">–</span> : fmtNutrient(k, mine[k])}</td>}
             </tr>
           ))}

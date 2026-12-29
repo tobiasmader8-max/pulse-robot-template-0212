@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, importBackup, parseBackup, toCsv, wipe } from "@/lib/backup";
@@ -69,6 +70,9 @@ describe("Nährwerte", () => {
   it("liest Dezimalkomma", () => {
     expect(parseNum("1,5")).toBe(1.5);
     expect(parseNum("80.")).toBe(80);
+    expect(parseNum("1.200")).toBe(1200);
+    expect(parseNum("1.200,5")).toBe(1200.5);
+    expect(parseNum("0.125")).toBe(0.125);
     expect(parseNum("")).toBeUndefined();
     expect(parseNum("abc")).toBeUndefined();
     expect(parseNum("-3")).toBeUndefined();
@@ -136,9 +140,14 @@ describe("Datenquellen lesen", () => {
     expect(f.name).toBe("Oats");
     expect(f.per100).toEqual({ carbs: 50, fiber: 10, salt: 1 });
   });
+  it("findet Grundnahrungsmittel unter ihrem Alltagsnamen", () => {
+    const names = (JSON.parse(readFileSync("public/bls.json", "utf8")) as { foods: [string, string][] }).foods.map((f) => ({ name: f[1] }));
+    const first = (q: string) => rankFoods(names, q, 3).map((f) => f.name).join(" | ");
+    for (const [q, want] of [["milch", /Vollmilch/], ["quark", /^Speisequark/], ["ei", /^Hühnerei roh/], ["butter", /^Süßrahmbutter/], ["brot", /Vollkornbrot/], ["reis", /^Reis gekocht/], ["haferflocken", /^Hafer Flocken/], ["nudeln", /^Eierteigwaren/], ["öl", /^Olivenöl/], ["karotten", /^Karotte/], ["apfel", /^Apfel roh/], ["hähnchen", /^Hähnchen Brustfilet/]] as const) expect(first(q), q).toMatch(want);
+  });
   it("sortiert Treffer", () => {
     const list = [{ name: "Milchreis mit Äpfeln" }, { name: "Vollmilch" }, { name: "Milch" }];
-    expect(rankFoods(list, "milch").map((f) => f.name)).toEqual(["Milch", "Milchreis mit Äpfeln", "Vollmilch"]);
+    expect(rankFoods(list, "milch").map((f) => f.name)).toEqual(["Milch", "Vollmilch", "Milchreis mit Äpfeln"]);
     expect(rankFoods(list, "apfeln")).toHaveLength(1);
     expect(rankFoods([{ name: "Haferflockenplätzchen" }, { name: "Hafer Flocken" }], "haferflocken")[0].name).toBe("Hafer Flocken");
   });

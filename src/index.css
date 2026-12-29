@@ -27,7 +27,7 @@
     --radius: 0.625rem;
     /* Zeiger der Waage */
     --needle: 18 88% 40%;
-    --breakfast: #e09a00;
+    --breakfast: #b87800;
     --lunch: #1f8a5f;
     /* Rote Bete, klar vom Zeiger zu unterscheiden */
     --dinner: #8a3f8f;
@@ -148,6 +148,10 @@
 /* Meldungen über der Navigationsleiste */
 [data-sonner-toaster][data-y-position="bottom"] {
   bottom: calc(env(safe-area-inset-bottom) + 6rem) !important;
+}
+
+[data-row-menu] [data-sonner-toaster] {
+  visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

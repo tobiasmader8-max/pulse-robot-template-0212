@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as Menu from "@radix-ui/react-context-menu";
 import { Copy, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { MENU, MENU_ITEM } from "@/components/kit";
 import { haptic } from "@/lib/haptic";
 import { cn } from "@/lib/utils";
@@ -13,7 +12,7 @@ export const RowLabel = (p: Menu.ContextMenuLabelProps) => <Menu.Label className
 export const RowLine = () => <Menu.Separator className="mx-3 my-1 h-px bg-foreground/10" />;
 
 /** Zeile einer Liste: nach links wischen zeigt Kopieren und Löschen, ganz durchwischen löscht, lange drücken öffnet das Menü. */
-export function SwipeRow({ onCopy, onDelete, menu, children }: { onCopy: () => void; onDelete: () => void; menu: ReactNode; children: ReactNode }) {
+export function SwipeRow({ onCopy, onDelete, menu, fresh, children }: { /** Gerade eingetragen: kurz hervorheben */ fresh?: boolean; onCopy: () => void; onDelete: () => void; menu: ReactNode; children: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const x = useRef(0);
   const held = useRef(false);
@@ -69,6 +68,8 @@ export function SwipeRow({ onCopy, onDelete, menu, children }: { onCopy: () => v
     };
     const end = (e: TouchEvent) => {
       window.clearTimeout(hold);
+      // Das Menü kann unter dem Finger aufgehen. Loslassen soll dann nichts darin auswählen.
+      if (held.current && e.cancelable) e.preventDefault();
       const base = from?.base ?? 0, was = moving;
       from = undefined;
       moving = false;
@@ -92,6 +93,10 @@ export function SwipeRow({ onCopy, onDelete, menu, children }: { onCopy: () => v
     };
   }, [place, shut]);
 
+  // Eine Meldung am unteren Rand würde das Menü verdecken. Sie verschwindet nur so lange, wie es offen ist.
+  const menuOpen = useCallback((on: boolean) => { document.documentElement.toggleAttribute("data-row-menu", on); }, []);
+  useEffect(() => () => menuOpen(false), [menuOpen]);
+
   // Tippen woandershin schließt die Zeile.
   useEffect(() => {
     if (!active) return;
@@ -102,15 +107,14 @@ export function SwipeRow({ onCopy, onDelete, menu, children }: { onCopy: () => v
 
   const button = "grid place-content-center justify-items-center gap-1 text-xs font-medium [&_svg]:size-5";
   return (
-    <li data-swipe-row className="group relative -mx-4 overflow-hidden">
+    <li data-swipe-row data-fresh={fresh || undefined} className="group relative -mx-4 overflow-hidden">
       <div className={cn("absolute inset-0 flex justify-end bg-muted", !active && "invisible")}>
         <button type="button" onClick={() => { shut(); onCopy(); }} className={cn(button, "w-20", full && "hidden")}><Copy strokeWidth={1.5} aria-hidden />Kopieren</button>
         <button type="button" onClick={onDelete} className={cn(button, "bg-destructive text-destructive-foreground", full ? "flex-1" : "w-20")}><Trash2 strokeWidth={1.5} aria-hidden />Löschen</button>
       </div>
-      {/* Eine Meldung am unteren Rand würde das Menü verdecken. */}
-      <Menu.Root onOpenChange={(o) => { if (o) toast.dismiss(); }}>
+      <Menu.Root onOpenChange={menuOpen}>
         <Menu.Trigger asChild>
-          <div ref={row} className="relative select-none bg-card px-4" onClickCapture={(e) => {
+          <div ref={row} className={cn("relative select-none bg-card px-4", fresh && "animate-fresh")} onClickCapture={(e) => {
             // Nach langem Drücken oder bei offener Zeile soll das Loslassen den Eintrag nicht öffnen.
             if (!held.current && !x.current) return;
             e.preventDefault();

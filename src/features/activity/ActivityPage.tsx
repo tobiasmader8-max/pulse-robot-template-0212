@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
 import { Card, Choice, Field, Hint, NumField, Page, Select, Total } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { useSlot } from "@/features/add/AddPage";
 import { relativeDay } from "@/lib/dates";
 import { db, latestWeight, newId } from "@/lib/db";
+import { notSaved, undoable } from "@/lib/notify";
 import { FitUpload } from "./FitUpload";
 import { activityKcal, fmt } from "@/lib/nutrition";
 
@@ -18,42 +18,60 @@ const SPORTS: [string, number][] = [
   ["Tennis", 7.3], ["Badminton", 5.5], ["Klettern", 6.5], ["Skifahren", 5.3], ["Seilspringen", 11], ["Hausarbeit", 3.3], ["Gartenarbeit", 3.8],
 ];
 
+const indexOf = (name: string) => SPORTS.findIndex(([label]) => label === name);
+
 export function ActivityPage() {
   const { date, home, today } = useSlot();
   const navigate = useNavigate();
   const [mode, setMode] = useState<"met" | "manual">("met");
-  const [sport, setSport] = useState(0);
-  const [minutes, setMinutes] = useState<number | undefined>(30);
+  const [picked, setSport] = useState<number>();
+  const [typed, setMinutes] = useState<number | null>();
   const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
   const [kcal, setKcal] = useState<number>();
-  const weight = useLiveQuery(latestWeight) ?? 75;
+  const data = useLiveQuery(async () => {
+    const last = await db.activities.orderBy("date").reverse().filter((a) => !a.fit && indexOf(a.name) >= 0).limit(60).toArray();
+    return { weight: await latestWeight(), last: last.sort((a, b) => b.createdAt - a.createdAt) };
+  });
+  if (!data) return null;
+  // Zuletzt eingetragene Sportarten stehen oben, die letzte ist mit ihrer Dauer schon ausgefüllt.
+  const recent = [...new Set(data.last.map((a) => indexOf(a.name)))].slice(0, 5);
+  const sport = picked ?? recent[0] ?? 0, weight = data.weight ?? 75;
+  const minutes = typed === null ? undefined : typed ?? (mode === "met" ? data.last.find((a) => indexOf(a.name) === sport)?.minutes ?? 30 : undefined);
   const met = mode === "met";
   const value = met ? minutes && activityKcal(SPORTS[sport][1], weight, minutes) : kcal;
   const ok = !!value && value > 0 && value <= 10_000 && (minutes === undefined || minutes <= 1440);
   const save = async () => {
     const title = met ? SPORTS[sport][0] : name.trim() || "Sport";
-    await db.activities.add({ id: newId(), date, name: title, minutes, kcal: Math.round(value!), createdAt: Date.now() });
-    toast(`${title} eingetragen`);
-    navigate(home);
+    const id = newId();
+    setSaving(true);
+    try {
+      await db.activities.add({ id, date, name: title, minutes, kcal: Math.round(value!), createdAt: Date.now() });
+    } catch {
+      setSaving(false);
+      return notSaved();
+    }
+    undoable(`${title} eingetragen${date === today ? "" : `: ${relativeDay(date, today)}`}`, () => db.activities.delete(id));
+    navigate(home, { replace: true });
   };
   return (
     <Page title="Sport eintragen" subtitle={relativeDay(date, today)} back={home}>
       <FitUpload weight={weight} today={today} />
       <Card className="grid gap-4">
         <Total kcal={value || undefined} />
-        <Choice<"met" | "manual"> wide hideLabel label="Kalorien" value={mode} onChange={(m) => { setMode(m); setMinutes(m === "met" ? 30 : undefined); }} options={[{ value: "met", label: "Schätzen" }, { value: "manual", label: "Selbst eingeben" }]} />
+        <Choice<"met" | "manual"> wide hideLabel label="Kalorien" value={mode} onChange={(m) => { setMode(m); setMinutes(undefined); }} options={[{ value: "met", label: "Schätzen" }, { value: "manual", label: "Selbst eingeben" }]} />
         {met ? (
-          <Select label="Aktivität" value={String(sport)} onChange={(v) => setSport(Number(v))} options={SPORTS.map(([label], i) => ({ value: String(i), label }))} />
+          <Select label="Aktivität" value={String(sport)} onChange={(v) => { setSport(Number(v)); setMinutes(undefined); }} options={[...recent, ...SPORTS.keys()].filter((i, n, all) => all.indexOf(i) === n).map((i) => ({ value: String(i), label: SPORTS[i][0] }))} />
         ) : (
           <>
             <Field label="Bezeichnung" value={name} onChange={(e) => setName(e.target.value)} />
-            <NumField label="Verbrannt" suffix="kcal" value={kcal} onValue={setKcal} />
+            <NumField label="Verbrannt" suffix="kcal" max={10_000} value={kcal} onValue={setKcal} />
           </>
         )}
-        <NumField label={met ? "Dauer" : "Dauer, optional"} suffix="Minuten" value={minutes} onValue={setMinutes} />
-        <Button className="h-12 text-base" disabled={!ok} onClick={save}>Eintragen</Button>
+        <NumField label={met ? "Dauer" : "Dauer, optional"} suffix="Minuten" max={1440} value={minutes} onValue={(n) => setMinutes(n ?? null)} />
+        <Button className="h-12 text-base" disabled={!ok || saving} onClick={save}>Eintragen</Button>
       </Card>
-      <div className="mt-3"><Hint>{met ? `Geschätzt für ${fmt(weight, 1)} kg, ohne Ruheverbrauch` : "Zum Beispiel die aktiven Kalorien aus der Fitness-App"}</Hint></div>
+      <div className="mt-3"><Hint>{met ? `${data.weight ? `Geschätzt für ${fmt(weight, 1)} kg` : "75 kg angenommen, noch kein Gewicht eingetragen"}, ohne Ruheverbrauch` : "Zum Beispiel die aktiven Kalorien aus der Fitness-App"}</Hint></div>
     </Page>
   );
 }
