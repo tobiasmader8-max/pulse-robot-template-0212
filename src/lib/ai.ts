@@ -1,11 +1,9 @@
 import { z } from "zod";
+import { AI_IDS, aiOrder, type AiConfig, type AiId } from "./ai-config";
 import type { Item } from "./db";
 import type { Nutrients } from "./nutrition";
 
-export const AI_IDS = ["gemini", "groq", "openrouter", "openai", "anthropic"] as const;
-export type AiId = (typeof AI_IDS)[number];
-/** Zugangsdaten je Anbieter. Sie bleiben auf dem Gerät und kommen nicht ins Backup. */
-export type AiConfig = { active?: AiId; keys: Partial<Record<AiId, { key: string; model: string }>> };
+export { AI_IDS, aiOrder, type AiConfig, type AiId };
 export type AiModel = { id: string; label: string };
 
 /** Die Adressen müssen auch in der Content-Security-Policy in vite.config.ts stehen. */
@@ -225,10 +223,6 @@ export async function toJpeg(file: Blob): Promise<string> {
 }
 
 export type AiFailure = { id: AiId; error: unknown };
-/** Eingerichtete Anbieter, der gewählte zuerst. */
-export const aiOrder = (ai?: AiConfig): AiId[] =>
-  AI_IDS.filter((x) => ai?.keys[x]).sort((a, b) => Number(b === ai?.active) - Number(a === ai?.active));
-
 /** Fragt die Anbieter der Reihe nach, bis einer antwortet. Ohne items sind alle gescheitert. */
 export async function estimateAny(ai: AiConfig, source: Source, signal: AbortSignal, onTry: (id: AiId) => void): Promise<{ id?: AiId; items?: Item[]; failed: AiFailure[] }> {
   const failed: AiFailure[] = [];
