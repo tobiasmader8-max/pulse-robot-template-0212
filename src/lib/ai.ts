@@ -15,7 +15,7 @@ export const AI: Record<AiId, { label: string; url: string; keyUrl: string }> = 
   anthropic: { label: "Claude", url: "https://api.anthropic.com/v1", keyUrl: "https://platform.claude.com/settings/keys" },
 };
 
-export type AiErrorKind = "auth" | "limit" | "offline" | "model" | "request" | "server" | "answer" | "image";
+export type AiErrorKind = "auth" | "limit" | "slow" | "offline" | "model" | "request" | "server" | "answer" | "image";
 export class AiError extends Error {
   constructor(public kind: AiErrorKind, public detail?: string) {
     super(kind);
@@ -25,6 +25,7 @@ export const aiErrorText = (e: unknown) =>
   ({
     auth: "Der Schlüssel wird nicht akzeptiert",
     limit: "Das Limit oder Guthaben beim Anbieter ist gerade aufgebraucht",
+    slow: "Keine Antwort nach langem Warten",
     offline: "Keine Verbindung zum KI-Anbieter",
     model: "Dieses Modell gibt es nicht mehr, wähle in den Einstellungen ein anderes",
     request: "Der Anbieter hat die Anfrage abgelehnt, vielleicht liest dieses Modell keine Bilder",
@@ -38,12 +39,16 @@ const headers = (id: AiId, key: string): Record<string, string> =>
     : id === "anthropic" ? { "x-api-key": key, "anthropic-version": "2026-10-21", "anthropic-dangerous-direct-browser-access": "true" }
     : { authorization: `Bearer ${key}` };
 
-async function call(id: AiId, key: string, path: string, body?: unknown, signal?: AbortSignal): Promise<unknown> {
+/** So lange wartet die App auf eine Schätzung. Steht noch ein anderer Anbieter bereit, geht es früher zu ihm weiter. */
+const LAST_WAIT = 60_000, NEXT_WAIT = 25_000;
+
+async function call(id: AiId, key: string, path: string, body?: unknown, signal?: AbortSignal, wait = LAST_WAIT): Promise<unknown> {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
   if (signal?.aborted) abort();
   signal?.addEventListener("abort", abort);
-  const timer = setTimeout(abort, body ? 90_000 : 15_000);
+  let late = false;
+  const timer = setTimeout(() => { late = true; abort(); }, body ? wait : 15_000);
   try {
     const res = await fetch(AI[id].url + path, {
       method: body ? "POST" : "GET",
@@ -65,7 +70,7 @@ async function call(id: AiId, key: string, path: string, body?: unknown, signal?
         : s === 429 || s === 402 ? "limit" : s === 404 ? "model" : s < 500 ? "request" : "server", detail);
   } catch (e) {
     if (e instanceof AiError || signal?.aborted) throw e;
-    throw new AiError(e instanceof SyntaxError ? "server" : "offline");
+    throw new AiError(late ? "slow" : e instanceof SyntaxError ? "server" : "offline");
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
@@ -173,12 +178,12 @@ const textOf = (parts: unknown) => (Array.isArray(parts) ? parts : []).filter((p
 /** jpeg: Base64 ohne Vorspann */
 export type Source = { jpeg: string; note?: string } | { text: string };
 
-export async function estimate(id: AiId, { key, model }: { key: string; model: string }, source: Source, signal?: AbortSignal): Promise<Item[]> {
+export async function estimate(id: AiId, { key, model }: { key: string; model: string }, source: Source, signal?: AbortSignal, wait?: number): Promise<Item[]> {
   const jpeg = "jpeg" in source ? source.jpeg : undefined;
   const ask = "text" in source ? textPrompt(source.text.slice(0, 20000)) : prompt((source.note ?? "").trim().slice(0, 300));
   // Antworten fremder Dienste nur feldweise lesen, alles andere prüft parseAnswer.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const post = async (path: string, body: unknown) => (await call(id, key, path, body, signal)) as any;
+  const post = async (path: string, body: unknown) => (await call(id, key, path, body, signal, wait)) as any;
   if (id === "gemini") {
     const r = await post(`/models/${encodeURIComponent(model)}:generateContent`, {
       contents: [{ role: "user", parts: [...(jpeg ? [{ inlineData: { mimeType: "image/jpeg", data: jpeg } }] : []), { text: ask }] }],
@@ -226,10 +231,11 @@ export type AiFailure = { id: AiId; error: unknown };
 /** Fragt die Anbieter der Reihe nach, bis einer antwortet. Ohne items sind alle gescheitert. */
 export async function estimateAny(ai: AiConfig, source: Source, signal: AbortSignal, onTry: (id: AiId) => void): Promise<{ id?: AiId; items?: Item[]; failed: AiFailure[] }> {
   const failed: AiFailure[] = [];
-  for (const id of aiOrder(ai)) {
+  const order = aiOrder(ai);
+  for (const id of order) {
     onTry(id);
     try {
-      return { id, items: await estimate(id, ai.keys[id]!, source, signal), failed };
+      return { id, items: await estimate(id, ai.keys[id]!, source, signal, id === order.at(-1) ? LAST_WAIT : NEXT_WAIT), failed };
     } catch (error) {
       if (signal.aborted) throw error;
       failed.push({ id, error });
