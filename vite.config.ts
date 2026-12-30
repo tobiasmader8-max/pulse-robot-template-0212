@@ -21,7 +21,7 @@ const csp: Plugin = {
           "img-src 'self' data: blob: https://images.openfoodfacts.org",
           "font-src 'self' data:",
           "media-src 'self' blob:",
-          "connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.nal.usda.gov https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://api.openai.com https://api.anthropic.com",
+          "connect-src 'self' https://world.openfoodfacts.org https://search.openfoodfacts.org https://api.nal.usda.gov https://generativelanguage.googleapis.com https://api.groq.com https://openrouter.ai https://api.openai.com https://api.anthropic.com https://training-bruecke.netlify.app",
           "object-src 'none'",
           "base-uri 'none'",
           "form-action 'none'",

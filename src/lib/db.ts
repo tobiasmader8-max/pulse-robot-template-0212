@@ -1,3 +1,4 @@
+import type { Bridge } from "./bridge";
 import Dexie, { type EntityTable } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
 import type { AiConfig } from "./ai";
@@ -64,6 +65,8 @@ export type Settings = {
   addActivity: boolean;
   /** Dieselbe Einstellung für Tage vor den Tagesarten, damit deren Budget gleich bleibt. */
   addActivityBefore?: boolean;
+  /** Verbindung zu Pulswerk */
+  bridge?: Bridge;
   usdaKey?: string;
   ai?: AiConfig;
   createdAt: number;

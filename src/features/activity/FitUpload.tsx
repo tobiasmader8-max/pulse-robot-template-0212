@@ -6,6 +6,7 @@ import { Card, Hint, NumField, TILE } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/dates";
 import { db, setDay, type Activity } from "@/lib/db";
+import { replacedBy } from "@/lib/bridge";
 import { fmt } from "@/lib/nutrition";
 import { activeKcal, fileFromText, readTrainings } from "@/lib/fit";
 
@@ -58,6 +59,8 @@ export function FitUpload({ weight, today }: { weight: number; today: string }) 
   const save = async () => {
     const dates = [...new Set(ready.map((r) => r.date))];
     await db.transaction("rw", db.activities, db.days, async () => {
+      // Die FIT-Datei ersetzt dasselbe Training aus Pulswerk.
+      await db.activities.bulkDelete(replacedBy(ready, await db.activities.where("date").anyOf(dates).toArray()));
       await db.activities.bulkPut(ready.map(({ info: _, ...a }) => a));
       for (const date of dates) await setDay(date, { type: "fit" });
     });

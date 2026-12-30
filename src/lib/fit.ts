@@ -5,7 +5,7 @@ import type { ISODate } from "./dates";
 export type Training = { start: number; date: ISODate; name: string; minutes: number; /** Gesamtverbrauch laut Gerät */ kcal?: number; /** So viel Prozent zieht die App vom Gesamtverbrauch ab, weil Uhren hier meist zu hoch schätzen. */ cut: number };
 
 /** Radfahren ohne Watt zählt zu 80 bis 85 %, Gehen zu 85 bis 90 %, jeweils die Mitte. */
-const CUT = { freeOrStrength: 40, cycling: 17.5, walking: 12.5 } as const;
+export const CUT = { freeOrStrength: 40, cycling: 17.5, walking: 12.5 } as const;
 
 const FIT_EPOCH = 631_065_600;
 const SESSION = 18, RECORD = 20, RECORD_POWER = 7;
@@ -115,5 +115,5 @@ export function fileFromText(text: string): File | undefined {
 }
 
 /** Erst der Abzug vom Gesamtwert, dann der Ruheverbrauch (1 kcal je kg und Stunde), denn der steckt schon im Pausetag. */
-export const activeKcal = (t: Training, kg: number) =>
+export const activeKcal = (t: Pick<Training, "kcal" | "cut" | "minutes">, kg: number) =>
   t.kcal === undefined ? undefined : Math.max(0, Math.round(t.kcal * (1 - t.cut / 100) - (kg * t.minutes) / 60));

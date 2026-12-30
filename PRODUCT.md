@@ -35,7 +35,7 @@ Das Tagesziel folgt dem Training: vier Tagesarten mit eigenen Zielen oder ein au
 
 - iPhone, vom Home-Bildschirm geöffnet. Safari und die installierte App haben getrennte Speicher
 - Quellen beim Eintragen: Barcode auf der Packung, Suche, Foto mit KI, eingefügter Text aus einem KI-Chat, eigene Rezepte, nur Kalorien
-- Trainings kommen als FIT-Datei, auch aus der Zwischenablage
+- Trainings kommen als FIT-Datei, auch aus der Zwischenablage, oder nach dem Koppeln von selbst aus Pulswerk
 
 ## Capabilities and Constraints
 

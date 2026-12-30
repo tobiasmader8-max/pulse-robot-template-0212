@@ -18,7 +18,8 @@ import { OwnFoodPage } from "@/features/product/OwnFoodForm";
 import RecipesPage from "@/features/recipes/RecipesPage";
 import { useSettings } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
-import { clearSaid } from "@/lib/notify";
+import { pull } from "@/lib/bridge";
+import { clearSaid, say } from "@/lib/notify";
 
 const loadBody = () => import("@/features/body/BodyPage"), loadStats = () => import("@/features/stats/StatsPage");
 const BodyPage = lazy(loadBody);
@@ -55,6 +56,18 @@ function Content() {
   useEffect(() => {
     if (settings === null) void ensureDefaults();
   }, [settings]);
+  // Beim Öffnen und bei jeder Rückkehr. Ohne Netz bleibt alles, wie es ist, und das nächste Öffnen holt es nach.
+  const linked = !!settings?.bridge;
+  useEffect(() => {
+    if (!linked) return;
+    const get = () => {
+      if (document.visibilityState !== "visible") return;
+      pull().then((names) => { if (names.length) say(names.length === 1 ? `${names[0]} aus Pulswerk eingetragen` : `${names.length} Aktivitäten aus Pulswerk eingetragen`); }).catch(() => undefined);
+    };
+    get();
+    document.addEventListener("visibilitychange", get);
+    return () => document.removeEventListener("visibilitychange", get);
+  }, [linked]);
   // Damit beim Wischen die Nachbarseite sofort da ist. Ohne Netz lädt der Tab beim Öffnen erneut.
   // Etwas später, damit das Nachladen den ersten Aufbau des Tagebuchs nicht bremst.
   useEffect(() => {

@@ -12,6 +12,7 @@ import { todayISO } from "@/lib/dates";
 import { db, latestWeight, useSettings } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import { AiCard } from "./AiCard";
+import { BridgeCard } from "./BridgeCard";
 import { GoalCard } from "./GoalCard";
 
 /** In der installierten App gibt es keinen Download, dort hilft das Teilen-Menü. Liefert false bei Abbruch. */
@@ -77,6 +78,7 @@ export default function SettingsPage() {
       <div ref={sportRef} className="scroll-mt-16"><Section title="Sport">
         <Card><label className="flex min-h-11 items-center justify-between gap-4"><span>Sport zum Budget dazurechnen<span className="block text-sm text-muted-foreground">Erhöht das Ziel der Tagesart um eingetragenen Sport</span></span>
           <Switch checked={settings.addActivity} onCheckedChange={(addActivity) => void db.settings.update("me", { addActivity })} /></label></Card>
+        <BridgeCard bridge={settings.bridge} />
       </Section></div>
       <Section title="Darstellung"><Choice wide hideLabel label="Farben" value={theme} onChange={setTheme} options={[{ value: "system", label: "Wie iPhone" }, { value: "light", label: "Hell" }, { value: "dark", label: "Dunkel" }]} /></Section>
       <Section title="Daten sichern">
@@ -101,6 +103,7 @@ export default function SettingsPage() {
           <p>Grundnahrungsmittel: Max Rubner-Institut (2025): <a className="underline underline-offset-4" href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noreferrer">Bundeslebensmittelschlüssel (BLS), Version 4.0</a>, CC BY 4.0, Auswahl der Nährstoffe und Einheiten angepasst</p>
           <p>US-Lebensmittel: U.S. Department of Agriculture, FoodData Central</p>
           <p>Suchbegriffe und Barcodes gehen an diese Datenbanken. Fotos samt Angabe und Texte, die die App nicht selbst lesen kann, gehen an den gewählten KI-Anbieter, bei einem Fehler automatisch an den nächsten eingerichteten. Dein Tagebuch und deine Messwerte werden nicht übertragen.</p>
+          <p>Mit Pulswerk verbunden, holt die App deine Aktivitäten aus einem Zwischenspeicher bei Netlify. Sie liegen dort verschlüsselt, Tagwaage schickt nichts dorthin</p>
           <p>Gestaltung nach „unslop“ von Damir Sokolovsky, CC BY 4.0</p>
         </div></Fold>
         </Card>

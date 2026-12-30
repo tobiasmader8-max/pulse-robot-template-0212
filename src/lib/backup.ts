@@ -58,7 +58,7 @@ export async function exportJson() {
     return out;
   });
   // Schlüssel sind Zugangsdaten und gehören nicht in eine Datei, die man weitergibt.
-  data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined, ai: undefined }));
+  data.settings = data.settings.map((s) => ({ ...(s as object), usdaKey: undefined, ai: undefined, bridge: undefined }));
   return JSON.stringify({ app: "tagwaage", version: 3, exportedAt: new Date().toISOString(), data });
 }
 
@@ -105,13 +105,15 @@ export function backupDate(text: string) {
 /** Ersetzt alle Daten in einem Schritt; bei einem Fehler bleibt der alte Stand erhalten. */
 export async function importBackup(data: NonNullable<ReturnType<typeof parseBackup>>) {
   await db.transaction("rw", tables(), async () => {
-    const { usdaKey, ai } = (await db.settings.get("me")) ?? {};
+    const { usdaKey, ai, bridge } = (await db.settings.get("me")) ?? {};
     for (const t of TABLES) {
       await db.table(t).clear();
       await db.table(t).bulkPut(data[t] as unknown[]);
     }
     if (usdaKey) await db.settings.update("me", { usdaKey });
     if (ai) await db.settings.update("me", { ai });
+    // Was im Backup fehlt, holt die nächste Verbindung wieder.
+    if (bridge) await db.settings.update("me", { bridge: { code: bridge.code, seen: {} } });
     // Ältere Backups kennen keine Tagesarten: ab heute anlegen.
     const goals = data.settings[0]?.goals;
     if (goals && !data.targets.some((t) => t.types)) await writeTargets(goals);

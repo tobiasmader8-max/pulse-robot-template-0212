@@ -1,0 +1,93 @@
+import { format } from "date-fns";
+import { db, latestWeight, type Activity } from "./db";
+import { activeKcal, CUT } from "./fit";
+
+/** Holt Aktivitäten aus Pulswerk. Sie liegen verschlüsselt in einem Zwischenspeicher, weil die beiden Apps auf dem iPhone nicht an die Daten der anderen kommen. */
+export const BRIDGE = "https://training-bruecke.netlify.app/v1/";
+export type Bridge = { code: string; /** Was schon übernommen wurde und in welcher Fassung. Gelöschtes kommt so nicht zurück. */ seen: Record<string, string>; last?: number };
+
+type Training = { id: string; /** Sekunden */ start: number; name: string; sport: string; minutes: number; /** Gesamtverbrauch */ kcal: number; power?: boolean };
+/** Erst bei Bedarf geladen, damit das Tagebuch nicht später erscheint. */
+async function check(raw: unknown): Promise<Training[]> {
+  const { z } = await import("zod");
+  return z.object({
+    v: z.literal(1),
+    trainings: z.array(z.object({
+      id: z.string().max(100), start: z.number().positive().max(1e11), name: z.string().min(1).max(100), sport: z.string().max(30),
+      minutes: z.number().nonnegative().max(2880), kcal: z.number().nonnegative().max(20_000), power: z.boolean().optional(),
+    })).max(500),
+  }).parse(raw).trainings as Training[];
+}
+
+const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+const addressOf = async (code: string) => [...new Uint8Array(await digest(`bruecke adresse ${code}`))].map((b) => b.toString(16).padStart(2, "0")).join("");
+export async function unseal(code: string, data: ArrayBuffer) {
+  const key = await crypto.subtle.importKey("raw", await digest(`bruecke schluessel ${code}`), "AES-GCM", false, ["decrypt"]);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12)));
+}
+export const validCode = (code: string) => /^[\w-]{24}$/.test(code);
+
+/** Null heißt: Unter diesem Code liegt nichts. */
+async function load(code: string): Promise<Training[] | null> {
+  const r = await fetch(BRIDGE + (await addressOf(code)), { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`Zwischenspeicher: ${r.status}`);
+  return check(JSON.parse(await unseal(code, await r.arrayBuffer())));
+}
+
+/** Derselbe Abzug wie bei FIT-Dateien. Klettern zeichnet der Strap als freies Training auf, darum zählt es hier dazu. */
+const cutOf = (t: Training) => (t.sport === "climb" || t.sport === "strength" ? CUT.freeOrStrength : (t.sport === "bike" || t.sport === "spin") && !t.power ? CUT.cycling : t.sport === "walk" ? CUT.walking : 0);
+export const PREFIX = "puls:";
+const fromBridge = (a: Activity) => a.id.startsWith(PREFIX);
+/** Dasselbe Training aus zwei Quellen: mindestens die Hälfte des kürzeren liegt im anderen. Von Hand Eingetragenes hat keine Uhrzeit. */
+const same = (a: Activity, b: Activity) => {
+  const long = (x: Activity) => Math.max(1, x.minutes ?? 0) * 60_000;
+  return Math.min(a.createdAt + long(a), b.createdAt + long(b)) - Math.max(a.createdAt, b.createdAt) >= Math.min(long(a), long(b)) / 2;
+};
+/** Einträge aus Pulswerk, die eine FIT-Datei ersetzt. */
+export const replacedBy = (fit: Activity[], all: Activity[]) => all.filter((a) => fromBridge(a) && fit.some((f) => same(a, f))).map((a) => a.id);
+
+/** Trägt Neues ein und bessert Geändertes nach. Liefert die Namen der neuen Einträge. */
+async function store(code: string, list: Training[]): Promise<string[]> {
+  const kg = (await latestWeight()) ?? 75;
+  return db.transaction("rw", db.activities, db.settings, async () => {
+    const bridge = (await db.settings.get("me"))?.bridge;
+    if (bridge?.code !== code) return [];
+    const added: string[] = [], seen = { ...bridge.seen };
+    for (const t of list) {
+      const id = PREFIX + t.id, version = [t.name, t.start, t.minutes, t.kcal].join("|"), known = seen[t.id];
+      if (known === version) continue;
+      seen[t.id] = version;
+      const at = t.start * 1000, row: Activity = { id, date: format(at, "yyyy-MM-dd"), name: t.name, minutes: t.minutes, kcal: activeKcal({ kcal: t.kcal, minutes: t.minutes, cut: cutOf(t) }, kg)!, createdAt: at };
+      const here = await db.activities.get(id);
+      if (here) await db.activities.put(row);
+      if (here || known !== undefined) continue;
+      const day = await db.activities.where("date").equals(row.date).toArray();
+      if (day.some((a) => a.id !== id && (a.fit || fromBridge(a)) && same(a, row))) continue;
+      await db.activities.put(row);
+      added.push(t.name);
+    }
+    await db.settings.update("me", { bridge: { code, seen, last: Date.now() } });
+    return added;
+  });
+}
+
+let running: Promise<string[]> | undefined;
+/** Holt ab, was Pulswerk bereitgelegt hat. Ohne Kopplung passiert nichts. */
+export const pull = () => (running ??= (async () => {
+  const code = (await db.settings.get("me"))?.bridge?.code;
+  if (!code) return [];
+  const list = await load(code);
+  if (!list) throw new Error("Nichts gefunden");
+  return store(code, list);
+})().finally(() => { running = undefined; }));
+
+/** Koppelt nur, wenn der Code stimmt. */
+export async function pair(code: string): Promise<"ok" | "unbekannt"> {
+  const list = await load(code);
+  if (!list) return "unbekannt";
+  await db.settings.update("me", { bridge: { code, seen: {} } });
+  await store(code, list);
+  return "ok";
+}
+export const unpair = () => db.settings.update("me", { bridge: undefined });
