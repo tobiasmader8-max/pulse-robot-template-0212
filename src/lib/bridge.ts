@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { addDays, isISODate, todayISO } from "./dates";
-import { db, latestWeight, type Activity } from "./db";
+import { db, latestWeight, setDay, type Activity } from "./db";
 import { activeKcal, CUT } from "./fit";
 import { refreshTargets } from "./goal";
 
@@ -82,10 +82,20 @@ async function storeWeights(list: Weight[], seen: Record<string, string>) {
   return { news, changed };
 }
 
+/**
+ * Zählt ein Training wie eines aus einer FIT-Datei und stellt seinen Tag darauf um: Pausetag plus Verbrauch.
+ * switchDay ist aus, wenn die ganze Vorgeschichte auf einmal kommt: Frühere Tage behalten dann Tagesart und Ziel.
+ */
+async function count(a: Activity, switchDay: boolean) {
+  if (!switchDay && (await db.days.get(a.date))?.type === "fit") return void (await db.activities.put(a));
+  await db.activities.put({ ...a, fit: true });
+  if (switchDay && a.kcal > 0) await setDay(a.date, { type: "fit" });
+}
+
 /** Trägt Neues ein und bessert Geändertes nach. Liefert die Namen der neuen Einträge. */
 async function store(code: string, { trainings, weights }: Packet): Promise<string[]> {
   let changed = false;
-  const names = await db.transaction("rw", db.activities, db.settings, db.measurements, async () => {
+  const names = await db.transaction("rw", db.activities, db.settings, db.measurements, db.days, async () => {
     const bridge = (await db.settings.get("me"))?.bridge;
     if (bridge?.code !== code) return [];
     const added: string[] = [], seen = { ...bridge.seen };
@@ -94,18 +104,20 @@ async function store(code: string, { trainings, weights }: Packet): Promise<stri
       changed = w.changed;
       if (w.news) added.push("Gewicht");
     }
-    const kg = (await latestWeight()) ?? 75;
+    const kg = (await latestWeight()) ?? 75, today = todayISO(), first = !bridge.last;
+    // Frühere Fassungen haben Einträge aus Pulswerk noch nicht als Training markiert.
+    for (const a of await db.activities.where("id").startsWith(PREFIX).filter((x) => !x.fit).toArray()) await count(a, a.date === today);
     for (const t of trainings) {
       const id = PREFIX + t.id, version = [t.name, t.start, t.minutes, t.kcal].join("|"), known = seen[t.id];
       if (known === version) continue;
       seen[t.id] = version;
       const at = t.start * 1000, row: Activity = { id, date: format(at, "yyyy-MM-dd"), name: t.name, minutes: t.minutes, kcal: activeKcal({ kcal: t.kcal, minutes: t.minutes, cut: cutOf(t) }, kg)!, createdAt: at };
       const here = await db.activities.get(id);
-      if (here) await db.activities.put(row);
+      if (here) await db.activities.put({ ...row, fit: here.fit });
       if (here || known !== undefined) continue;
       const day = await db.activities.where("date").equals(row.date).toArray();
       if (day.some((a) => a.id !== id && (a.fit || fromBridge(a)) && same(a, row))) continue;
-      await db.activities.put(row);
+      await count(row, !first || row.date === today);
       added.push(t.name);
     }
     await db.settings.update("me", { bridge: { code, seen, last: Date.now() } });

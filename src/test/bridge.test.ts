@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, importBackup, parseBackup } from "@/lib/backup";
 import { pair, pull, replacedBy, unpair, validCode } from "@/lib/bridge";
 import { addDays, todayISO } from "@/lib/dates";
-import { db } from "@/lib/db";
+import { db, setDay } from "@/lib/db";
 import { dayGoal, ensureDefaults } from "@/lib/goal";
 
 const CODE = "abcdefghijklmnopqrstuv-_";
@@ -39,7 +39,7 @@ describe("Verbindung zu Pulswerk", () => {
     expect(await pull()).toEqual([]);
     expect(await pair(CODE)).toBe("ok");
   });
-  it("trägt ohne Ruheverbrauch ein, lässt das Ziel in Ruhe und holt Gelöschtes nicht zurück", async () => {
+  it("trägt ohne Ruheverbrauch ein und holt Gelöschtes nicht zurück", async () => {
     await pair(CODE);
     // 700 kcal, davon 40 % ab, dazu 80 kcal Ruheverbrauch in der Stunde.
     expect(await names()).toEqual([["puls:s-1", "Klettern", 340]]);
@@ -53,6 +53,43 @@ describe("Verbindung zu Pulswerk", () => {
     offer = [{ ...climb, kcal: 800 }, { ...run, name: "Trailrunning" }];
     expect(await pull()).toEqual([]);
     expect(await names()).toEqual([["puls:s-2", "Trailrunning", 360]]);
+  });
+  it("stellt den Tag auf Pausetag plus Training um, bis man ihn selbst ändert", async () => {
+    const today = todayISO(), yesterday = addDays(today, -1), at = (d: string) => new Date(`${d}T12:00:00`).getTime() / 1000;
+    const type = async (d: string) => (await db.days.get(d))?.type;
+    const goal = async (d: string) => dayGoal([{ ...(await db.targets.toArray())[0], from: "2026-01-01" }], d, await type(d), await db.activities.where("date").equals(d).toArray(), (await db.settings.get("me"))!);
+    await setDay(yesterday, { type: "climb", incomplete: true });
+    const old = { ...climb, id: "alt", start: at(yesterday) }, now = { ...climb, id: "neu", start: at(today) };
+    // Beim ersten Koppeln kommt die ganze Vorgeschichte: Nur heute wird umgestellt.
+    offer = [old, now];
+    await pair(CODE);
+    expect([await type(yesterday), await type(today)]).toEqual(["climb", "fit"]);
+    expect(await goal(today)).toMatchObject({ type: "fit", training: 340, budget: (await goal(today))!.base.kcal + 340 });
+    expect((await goal(yesterday))!.hasFit).toBe(true);
+    // Danach zählt jedes neue Training, auch wenn es erst am nächsten Tag ankommt.
+    offer = [old, now, { ...run, start: at(yesterday) + 7200 }];
+    await pull();
+    expect(await db.days.get(yesterday)).toEqual({ date: yesterday, type: "fit", incomplete: true });
+    expect((await goal(yesterday))!.training).toBe(700);
+    // Von Hand Geändertes bleibt, auch wenn Pulswerk das Training nachbessert.
+    await setDay(today, { type: "light" });
+    offer = [old, { ...now, kcal: 800 }];
+    await pull();
+    expect(await type(today)).toBe("light");
+    await setDay(today, { type: "fit" });
+    expect((await goal(today))!.training).toBe(400);
+  });
+  it("holt für schon übernommene Trainings die Umstellung heute nach", async () => {
+    const today = todayISO();
+    offer = [];
+    await pair(CODE);
+    await db.activities.bulkPut([today, "2026-11-02"].map((d) => ({ id: `puls:${d}`, date: d, name: "Klettern", minutes: 60, kcal: 300, createdAt: 1 })));
+    await pull();
+    expect(await db.days.toArray()).toEqual([{ date: today, type: "fit" }]);
+    expect((await db.activities.toArray()).every((a) => a.fit)).toBe(true);
+    await setDay(today, { type: "rest" });
+    await pull();
+    expect((await db.days.get(today))?.type).toBe("rest");
   });
   it("zählt dasselbe Training aus einer FIT-Datei nicht doppelt", async () => {
     const fit = { id: "fit:1", date, name: "Freistil", minutes: 58, kcal: 300, createdAt: start * 1000 + 40_000, fit: true };
