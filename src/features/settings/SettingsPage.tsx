@@ -103,7 +103,7 @@ export default function SettingsPage() {
           <p>Grundnahrungsmittel: Max Rubner-Institut (2025): <a className="underline underline-offset-4" href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noreferrer">Bundeslebensmittelschlüssel (BLS), Version 4.0</a>, CC BY 4.0, Auswahl der Nährstoffe und Einheiten angepasst</p>
           <p>US-Lebensmittel: U.S. Department of Agriculture, FoodData Central</p>
           <p>Suchbegriffe und Barcodes gehen an diese Datenbanken. Fotos samt Angabe und Texte, die die App nicht selbst lesen kann, gehen an den gewählten KI-Anbieter, bei einem Fehler automatisch an den nächsten eingerichteten. Dein Tagebuch und deine Messwerte werden nicht übertragen.</p>
-          <p>Mit Pulswerk verbunden, holt die App deine Aktivitäten aus einem Zwischenspeicher bei Netlify. Sie liegen dort verschlüsselt, Tagwaage schickt nichts dorthin</p>
+          <p>Mit Pulswerk verbunden, holt die App deine Aktivitäten und dein Gewicht aus einem Zwischenspeicher bei Netlify. Sie liegen dort verschlüsselt, Tagwaage schickt nichts dorthin</p>
           <p>Gestaltung nach „unslop“ von Damir Sokolovsky, CC BY 4.0</p>
         </div></Fold>
         </Card>

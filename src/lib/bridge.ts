@@ -1,14 +1,18 @@
 import { format } from "date-fns";
+import { addDays, isISODate, todayISO } from "./dates";
 import { db, latestWeight, type Activity } from "./db";
 import { activeKcal, CUT } from "./fit";
+import { refreshTargets } from "./goal";
 
-/** Holt Aktivitäten aus Pulswerk. Sie liegen verschlüsselt in einem Zwischenspeicher, weil die beiden Apps auf dem iPhone nicht an die Daten der anderen kommen. */
+/** Holt Aktivitäten und Gewicht aus Pulswerk. Sie liegen verschlüsselt in einem Zwischenspeicher, weil die beiden Apps auf dem iPhone nicht an die Daten der anderen kommen. */
 export const BRIDGE = "https://training-bruecke.netlify.app/v1/";
 export type Bridge = { code: string; /** Was schon übernommen wurde und in welcher Fassung. Gelöschtes kommt so nicht zurück. */ seen: Record<string, string>; last?: number };
 
 type Training = { id: string; /** Sekunden */ start: number; name: string; sport: string; minutes: number; /** Gesamtverbrauch */ kcal: number; power?: boolean };
+type Weight = { date: string; kg: number };
+type Packet = { trainings: Training[]; /** Fehlt bei älteren Fassungen von Pulswerk. */ weights?: Weight[] };
 /** Erst bei Bedarf geladen, damit das Tagebuch nicht später erscheint. */
-async function check(raw: unknown): Promise<Training[]> {
+async function check(raw: unknown): Promise<Packet> {
   const { z } = await import("zod");
   return z.object({
     v: z.literal(1),
@@ -16,7 +20,8 @@ async function check(raw: unknown): Promise<Training[]> {
       id: z.string().max(100), start: z.number().positive().max(1e11), name: z.string().min(1).max(100), sport: z.string().max(30),
       minutes: z.number().nonnegative().max(2880), kcal: z.number().nonnegative().max(20_000), power: z.boolean().optional(),
     })).max(500),
-  }).parse(raw).trainings as Training[];
+    weights: z.array(z.object({ date: z.string().refine(isISODate), kg: z.number().min(30).max(250) })).max(400).optional(),
+  }).parse(raw) as Packet;
 }
 
 const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -28,7 +33,7 @@ export async function unseal(code: string, data: ArrayBuffer) {
 export const validCode = (code: string) => /^[\w-]{24}$/.test(code);
 
 /** Null heißt: Unter diesem Code liegt nichts. */
-async function load(code: string): Promise<Training[] | null> {
+async function load(code: string): Promise<Packet | null> {
   const r = await fetch(BRIDGE + (await addressOf(code)), { cache: "no-store", signal: AbortSignal.timeout(15_000) });
   if (r.status === 404) return null;
   if (!r.ok) throw new Error(`Zwischenspeicher: ${r.status}`);
@@ -47,14 +52,50 @@ const same = (a: Activity, b: Activity) => {
 /** Einträge aus Pulswerk, die eine FIT-Datei ersetzt. */
 export const replacedBy = (fit: Activity[], all: Activity[]) => all.filter((a) => fromBridge(a) && fit.some((f) => same(a, f))).map((a) => a.id);
 
+const WEIGHT = "gewicht:";
+/**
+ * Übernimmt neue und geänderte Gewichte. Beim ersten Mal bleibt stehen, was hier für einen früheren Tag schon eingetragen ist.
+ * In Pulswerk Gelöschtes verschwindet auch hier, solange es niemand geändert hat.
+ */
+async function storeWeights(list: Weight[], seen: Record<string, string>) {
+  let news = false, changed = false;
+  const today = todayISO(), there = new Set(list.map((w) => w.date));
+  for (const { date, kg } of list) {
+    const key = WEIGHT + date, known = seen[key], here = await db.measurements.get(date);
+    if (known === String(kg)) continue;
+    seen[key] = String(kg);
+    if (here?.weight === kg || (known === undefined && here?.weight !== undefined && date !== today)) continue;
+    await db.measurements.put({ ...here, date, weight: kg });
+    news = changed = true;
+  }
+  for (const key of Object.keys(seen).filter((k) => k.startsWith(WEIGHT))) {
+    const date = key.slice(WEIGHT.length);
+    // Pulswerk schickt nur das letzte Jahr. Was älter ist, fehlt dort nicht, weil es gelöscht wäre.
+    if (there.has(date) || date <= addDays(today, -360)) continue;
+    const { weight, ...rest } = (await db.measurements.get(date)) ?? { date };
+    if (weight !== undefined && String(weight) === seen[key]) {
+      if (Object.keys(rest).length > 1) await db.measurements.put(rest); else await db.measurements.delete(date);
+      changed = true;
+    }
+    delete seen[key];
+  }
+  return { news, changed };
+}
+
 /** Trägt Neues ein und bessert Geändertes nach. Liefert die Namen der neuen Einträge. */
-async function store(code: string, list: Training[]): Promise<string[]> {
-  const kg = (await latestWeight()) ?? 75;
-  return db.transaction("rw", db.activities, db.settings, async () => {
+async function store(code: string, { trainings, weights }: Packet): Promise<string[]> {
+  let changed = false;
+  const names = await db.transaction("rw", db.activities, db.settings, db.measurements, async () => {
     const bridge = (await db.settings.get("me"))?.bridge;
     if (bridge?.code !== code) return [];
     const added: string[] = [], seen = { ...bridge.seen };
-    for (const t of list) {
+    if (weights) {
+      const w = await storeWeights(weights, seen);
+      changed = w.changed;
+      if (w.news) added.push("Gewicht");
+    }
+    const kg = (await latestWeight()) ?? 75;
+    for (const t of trainings) {
       const id = PREFIX + t.id, version = [t.name, t.start, t.minutes, t.kcal].join("|"), known = seen[t.id];
       if (known === version) continue;
       seen[t.id] = version;
@@ -70,6 +111,8 @@ async function store(code: string, list: Training[]): Promise<string[]> {
     await db.settings.update("me", { bridge: { code, seen, last: Date.now() } });
     return added;
   });
+  if (changed) await refreshTargets();
+  return names;
 }
 
 let running: Promise<string[]> | undefined;

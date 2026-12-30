@@ -38,7 +38,7 @@ export function BridgeCard({ bridge }: { bridge?: Bridge }) {
     <Card className="mt-3 grid gap-3">
       <Field label="Code aus Pulswerk" value={code} onChange={(e) => setCode(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       <Button className="h-12" variant="secondary" disabled={busy || !code.trim()} onClick={() => void connect()}>Mit Pulswerk verbinden</Button>
-      {error ? <Hint tone="warn">{error}</Hint> : <Hint>Aktivitäten erscheinen dann von selbst im Tagebuch, ohne Ruheverbrauch</Hint>}
+      {error ? <Hint tone="warn">{error}</Hint> : <Hint>Aktivitäten und Gewicht erscheinen dann von selbst, Aktivitäten ohne Ruheverbrauch</Hint>}
     </Card>
   );
 }

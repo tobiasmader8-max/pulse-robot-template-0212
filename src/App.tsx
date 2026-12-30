@@ -62,7 +62,7 @@ function Content() {
     if (!linked) return;
     const get = () => {
       if (document.visibilityState !== "visible") return;
-      pull().then((names) => { if (names.length) say(names.length === 1 ? `${names[0]} aus Pulswerk eingetragen` : `${names.length} Aktivitäten aus Pulswerk eingetragen`); }).catch(() => undefined);
+      pull().then((names) => { if (names.length) say(names.length === 1 ? `${names[0]} aus Pulswerk übernommen` : `${names.length} Einträge aus Pulswerk übernommen`); }).catch(() => undefined);
     };
     get();
     document.addEventListener("visibilitychange", get);

@@ -3,6 +3,7 @@ import { format } from "date-fns";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, importBackup, parseBackup } from "@/lib/backup";
 import { pair, pull, replacedBy, unpair, validCode } from "@/lib/bridge";
+import { addDays, todayISO } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { dayGoal, ensureDefaults } from "@/lib/goal";
 
@@ -17,7 +18,7 @@ async function seal(code: string, text: string) {
 }
 const start = Math.floor(new Date(2026, 11, 30, 17).getTime() / 1000), date = format(start * 1000, "yyyy-MM-dd");
 const climb = { id: "s-1", start, name: "Klettern", sport: "climb", minutes: 60, kcal: 700 }, run = { id: "s-2", start: start + 7200, name: "Laufen", sport: "run", minutes: 30, kcal: 400 };
-let offer: unknown = [];
+let offer: unknown = [], weights: unknown;
 const address = async () => [...new Uint8Array(await digest(`bruecke adresse ${CODE}`))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const names = async () => (await db.activities.orderBy("id").toArray()).map((a) => [a.id, a.name, a.kcal]);
 
@@ -26,7 +27,8 @@ beforeEach(async () => {
   await ensureDefaults();
   await db.measurements.put({ date: "2026-12-01", weight: 80 });
   offer = [climb];
-  vi.stubGlobal("fetch", async (url: string) => (url.endsWith(await address()) ? new Response(await seal(CODE, JSON.stringify({ v: 1, trainings: offer }))) : new Response(null, { status: 404 })));
+  weights = undefined;
+  vi.stubGlobal("fetch", async (url: string) => (url.endsWith(await address()) ? new Response(await seal(CODE, JSON.stringify({ v: 1, trainings: offer, weights }))) : new Response(null, { status: 404 })));
 });
 
 describe("Verbindung zu Pulswerk", () => {
@@ -67,6 +69,28 @@ describe("Verbindung zu Pulswerk", () => {
     vi.stubGlobal("fetch", async () => new Response(new Uint8Array(60)));
     await expect(pull()).rejects.toThrow();
     expect(await names()).toHaveLength(1);
+  });
+  it("übernimmt das Gewicht, ändert und löscht es mit", async () => {
+    const today = todayISO(), before = addDays(today, -3), old = addDays(today, -5), all = async () => Object.fromEntries((await db.measurements.toArray()).filter((m) => m.date >= old).map((m) => [m.date, m.weight]));
+    await db.measurements.bulkPut([{ date: old, weight: 81 }, { date: today, weight: 82, waist: 84 }]);
+    offer = [];
+    weights = [{ date: old, kg: 79 }, { date: before, kg: 78.5 }, { date: today, kg: 78.2 }];
+    await pair(CODE);
+    // Der frühere Tag war hier schon eingetragen und bleibt.
+    expect(await all()).toEqual({ [old]: 81, [before]: 78.5, [today]: 78.2 });
+    expect((await db.measurements.get(today))?.waist).toBe(84);
+    expect(await pull()).toEqual([]);
+    weights = [{ date: old, kg: 79 }, { date: today, kg: 78 }];
+    expect(await pull()).toEqual(["Gewicht"]);
+    expect(await all()).toEqual({ [old]: 81, [today]: 78 });
+    // Hier Gelöschtes kommt nicht zurück, und eine Fassung ohne Gewicht löscht nichts.
+    await db.measurements.delete(today);
+    expect(await pull()).toEqual([]);
+    weights = undefined;
+    await pull();
+    expect(await all()).toEqual({ [old]: 81 });
+    weights = [{ date: "quatsch", kg: 80 }];
+    await expect(pull()).rejects.toThrow();
   });
   it("hält den Code aus dem Backup heraus und bleibt nach dem Einspielen verbunden", async () => {
     await pair(CODE);
