@@ -4,9 +4,9 @@ import { db, latestWeight, setDay, type Activity } from "./db";
 import { activeKcal, CUT } from "./fit";
 import { refreshTargets } from "./goal";
 
-/** Holt Aktivitäten und Gewicht aus Pulswerk. Sie liegen verschlüsselt in einem Zwischenspeicher, weil die beiden Apps auf dem iPhone nicht an die Daten der anderen kommen. */
+/** Holt Aktivitäten und Gewicht aus Pulswerk. Zurück gehen Antworten für das Tagebuch dort, siehe feed.ts. Sie liegen verschlüsselt in einem Zwischenspeicher, weil die beiden Apps auf dem iPhone nicht an die Daten der anderen kommen. */
 export const BRIDGE = "https://training-bruecke.netlify.app/v1/";
-export type Bridge = { code: string; /** Was schon übernommen wurde und in welcher Fassung. Gelöschtes kommt so nicht zurück. */ seen: Record<string, string>; last?: number };
+export type Bridge = { code: string; /** Was schon übernommen wurde und in welcher Fassung. Gelöschtes kommt so nicht zurück. */ seen: Record<string, string>; last?: number; /** Fingerabdruck der zuletzt geschickten Antworten. */ fed?: string };
 
 type Training = { id: string; /** Sekunden */ start: number; name: string; sport: string; minutes: number; /** Gesamtverbrauch */ kcal: number; power?: boolean };
 type Weight = { date: string; kg: number };
@@ -25,18 +25,33 @@ async function check(raw: unknown): Promise<Packet> {
 }
 
 const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-const addressOf = async (code: string) => [...new Uint8Array(await digest(`bruecke adresse ${code}`))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Jede Richtung hat ihre eigene Adresse. */
+export const addressOf = async (code: string, way: "adresse" | "essen" = "adresse") => [...new Uint8Array(await digest(`bruecke ${way} ${code}`))].map((b) => b.toString(16).padStart(2, "0")).join("");
 export async function unseal(code: string, data: ArrayBuffer) {
   const key = await crypto.subtle.importKey("raw", await digest(`bruecke schluessel ${code}`), "AES-GCM", false, ["decrypt"]);
   return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: data.slice(0, 12) }, key, data.slice(12)));
 }
+export async function seal(code: string, text: string) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), key = await crypto.subtle.importKey("raw", await digest(`bruecke schluessel ${code}`), "AES-GCM", false, ["encrypt"]);
+  const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)), out = new Uint8Array(12 + body.byteLength);
+  out.set(iv);
+  out.set(new Uint8Array(body), 12);
+  return out;
+}
+let answered = "";
+/** Lag unter diesem Code seit dem Öffnen ein Paket? Trennt Pulswerk, geht nichts mehr dorthin. */
+export const alive = (code: string) => answered === code;
 export const validCode = (code: string) => /^[\w-]{24}$/.test(code);
 
 /** Null heißt: Unter diesem Code liegt nichts. */
 async function load(code: string): Promise<Packet | null> {
   const r = await fetch(BRIDGE + (await addressOf(code)), { cache: "no-store", signal: AbortSignal.timeout(15_000) });
-  if (r.status === 404) return null;
+  if (r.status === 404) {
+    answered = "";
+    return null;
+  }
   if (!r.ok) throw new Error(`Zwischenspeicher: ${r.status}`);
+  answered = code;
   return check(JSON.parse(await unseal(code, await r.arrayBuffer())));
 }
 
@@ -120,7 +135,7 @@ async function store(code: string, { trainings, weights }: Packet): Promise<stri
       await count(row, !first || row.date === today);
       added.push(t.name);
     }
-    await db.settings.update("me", { bridge: { code, seen, last: Date.now() } });
+    await db.settings.update("me", { bridge: { ...bridge, seen, last: Date.now() } });
     return added;
   });
   if (changed) await refreshTargets();
@@ -145,4 +160,10 @@ export async function pair(code: string): Promise<"ok" | "unbekannt"> {
   await store(code, list);
   return "ok";
 }
-export const unpair = () => db.settings.update("me", { bridge: undefined });
+/** Löscht auch die Antworten im Zwischenspeicher. */
+export async function unpair() {
+  const code = (await db.settings.get("me"))?.bridge?.code;
+  await db.settings.update("me", { bridge: undefined });
+  answered = "";
+  if (code) await fetch(BRIDGE + (await addressOf(code, "essen")), { method: "DELETE", signal: AbortSignal.timeout(15_000) });
+}

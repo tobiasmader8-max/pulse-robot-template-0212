@@ -89,7 +89,7 @@ export default function SettingsPage() {
           <Line className="text-destructive" onClick={() => setConfirm({ title: "Wirklich alles löschen?", danger: true, text: `Tagebuch, Rezepte, Messungen und Einstellungen verschwinden endgültig von diesem Gerät. ${settings.lastBackup ? `Das letzte Backup ist vom ${day(settings.lastBackup)}.` : "Es gibt noch kein Backup."}`, action: "Alles löschen", run: wipe })}>Alle Daten löschen</Line>
         </Card>
         <input ref={file} type="file" accept=".json,application/json" hidden data-testid="backup-file" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
-        <div className="mt-2"><Hint>Alle Daten liegen nur auf diesem Gerät und verschwinden mit der App</Hint></div>
+        <div className="mt-2"><Hint>Deine Einträge liegen nur auf diesem Gerät und verschwinden mit der App</Hint></div>
       </Section>
       <Section title="Weiteres">
         <Card className="divide-y py-1">

@@ -19,6 +19,7 @@ import RecipesPage from "@/features/recipes/RecipesPage";
 import { useSettings } from "@/lib/db";
 import { ensureDefaults } from "@/lib/goal";
 import { pull } from "@/lib/bridge";
+import { feed, keepFeeding } from "@/lib/feed";
 import { clearSaid, say } from "@/lib/notify";
 
 const loadBody = () => import("@/features/body/BodyPage"), loadStats = () => import("@/features/stats/StatsPage");
@@ -62,11 +63,15 @@ function Content() {
     if (!linked) return;
     const get = () => {
       if (document.visibilityState !== "visible") return;
-      pull().then((names) => { if (names.length) say(names.length === 1 ? `${names[0]} aus Pulswerk übernommen` : `${names.length} Einträge aus Pulswerk übernommen`); }).catch(() => undefined);
+      pull().then((names) => { if (names.length) say(names.length === 1 ? `${names[0]} aus Pulswerk übernommen` : `${names.length} Einträge aus Pulswerk übernommen`); return feed(); }).catch(() => undefined);
     };
     get();
     document.addEventListener("visibilitychange", get);
-    return () => document.removeEventListener("visibilitychange", get);
+    const stop = keepFeeding();
+    return () => {
+      document.removeEventListener("visibilitychange", get);
+      stop();
+    };
   }, [linked]);
   // Damit beim Wischen die Nachbarseite sofort da ist. Ohne Netz lädt der Tab beim Öffnen erneut.
   // Etwas später, damit das Nachladen den ersten Aufbau des Tagebuchs nicht bremst.
