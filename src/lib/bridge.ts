@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { addDays, isISODate, todayISO } from "./dates";
-import { db, latestWeight, setDay, type Activity } from "./db";
+import { db, isShort, latestWeight, setDay, type Activity } from "./db";
 import { activeKcal, CUT } from "./fit";
 import { refreshTargets } from "./goal";
 
@@ -133,7 +133,7 @@ async function store(code: string, { trainings, weights }: Packet): Promise<stri
       const day = await db.activities.where("date").equals(row.date).toArray();
       if (day.some((a) => a.id !== id && (a.fit || fromBridge(a)) && same(a, row))) continue;
       await count(row, !first || row.date === today);
-      added.push(t.name);
+      if (!isShort({ fit: true, minutes: t.minutes })) added.push(t.name);
     }
     await db.settings.update("me", { bridge: { ...bridge, seen, last: Date.now() } });
     return added;

@@ -36,7 +36,7 @@ Das Tagesziel folgt dem Training: vier Tagesarten mit eigenen Zielen oder ein au
 - iPhone, vom Home-Bildschirm geöffnet. Safari und die installierte App haben getrennte Speicher
 - Quellen beim Eintragen: Barcode auf der Packung, Suche, Foto mit KI, eingefügter Text aus einem KI-Chat, eigene Rezepte, nur Kalorien
 - Pulswerk bekommt nach dem Koppeln Antworten für sein Tagebuch, etwa Koffein, Fleisch, viel Zucker, dazu Kalorien und Tagesziel. Verschlüsselt und ohne Namen von Lebensmitteln
-- Trainings kommen als FIT-Datei, auch aus der Zwischenablage, oder nach dem Koppeln von selbst aus Pulswerk, zusammen mit dem Gewicht. Beide Wege stellen den Tag auf das berechnete Ziel um, danach gilt, was von Hand gewählt wird
+- Trainings kommen als FIT-Datei, auch aus der Zwischenablage, oder nach dem Koppeln von selbst aus Pulswerk, zusammen mit dem Gewicht. Beide Wege stellen den Tag auf das berechnete Ziel um, danach gilt, was von Hand gewählt wird. Übertragene Einheiten unter 15 Minuten zählen mit, sind aber ausgeblendet
 
 ## Capabilities and Constraints
 

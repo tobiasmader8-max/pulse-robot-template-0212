@@ -53,6 +53,8 @@ export type Entry = Item & { id: string; date: ISODate; meal: Meal; createdAt: n
 /** recipe = wird als Portion eingetragen, meal = trägt alle Zutaten einzeln ein */
 export type Recipe = { id: string; kind: "recipe" | "meal"; name: string; portions: number; items: Item[]; updatedAt: number };
 export type Activity = { id: string; date: ISODate; name: string; minutes?: number; kcal: number; createdAt: number; /** Aus einer FIT-Datei */ fit?: boolean };
+/** Übertragene Einheiten unter 15 Minuten zählen mit, stehen aber nicht einzeln da. Von Hand Eingetragenes bleibt sichtbar. */
+export const isShort = (a: Pick<Activity, "fit" | "minutes">) => !!a.fit && a.minutes !== undefined && a.minutes < 15;
 export const BODY_KEYS = ["waist", "hip", "chest", "arm", "thigh"] as const;
 export type BodyKey = (typeof BODY_KEYS)[number];
 export type Measurement = { date: ISODate; weight?: number } & Partial<Record<BodyKey, number>>;
