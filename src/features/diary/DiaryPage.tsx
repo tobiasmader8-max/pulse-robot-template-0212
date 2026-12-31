@@ -8,7 +8,7 @@ import { Tween } from "@/components/Tween";
 import { Switch } from "@/components/ui/switch";
 import { coverage, NutritionTable } from "@/components/NutritionTable";
 import { addDays, formatDate, isISODate, relativeDay, useToday } from "@/lib/dates";
-import { addEntries, db, MEAL_LABEL, MEALS, newId, setDay, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
+import { addEntries, db, isShort, MEAL_LABEL, MEALS, newId, setDay, useSettings, useTargets, type Entry, type Item, type Meal } from "@/lib/db";
 import { clearBatch, getBatch } from "@/features/add/log";
 import { dayGoal } from "@/lib/goal";
 import { Confirm } from "@/components/Confirm";
@@ -28,6 +28,8 @@ export function removeEntry(e: Entry) {
 
 export function DiaryPage() {
   const today = useToday();
+  /** Tag, an dem die kurzen Einheiten aufgeklappt sind */
+  const [shortOn, setShortOn] = useState<string>();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -66,6 +68,7 @@ export function DiaryPage() {
   const { target, budget, sport } = goal;
 
   const setDate = (d: string) => setParams(d === today ? {} : { date: d }, { replace: true });
+  const long = data.activities.filter((a) => !isShort(a)), activities = shortOn === date ? data.activities : long;
   const burned = data.activities.reduce((a, x) => a + x.kcal, 0);
   const eaten = day.total.total.kcal ?? 0;
   const left = budget - eaten;
@@ -175,12 +178,14 @@ export function DiaryPage() {
         <div className="flex items-center gap-2">
           <Dumbbell aria-hidden className="size-4 text-muted-foreground" strokeWidth={1.5} />
           <h2 className="flex-1 font-semibold">Sport</h2>
-          {burned > 0 && <span className="text-sm tabular-nums text-muted-foreground">{fmt(burned)} kcal</span>}
+          {burned > 0 && (long.length < data.activities.length
+            ? <button type="button" aria-expanded={shortOn === date} aria-label={`${fmt(burned)} kcal, kurze Einheiten ${shortOn === date ? "ausblenden" : "zeigen"}`} onClick={() => setShortOn(shortOn === date ? undefined : date)} className="min-h-11 rounded-lg px-2 text-sm tabular-nums text-muted-foreground">{fmt(burned)} kcal</button>
+            : <span className="px-2 text-sm tabular-nums text-muted-foreground">{fmt(burned)} kcal</span>)}
           <Link to={`/activity?date=${date}`} aria-label="Sport hinzufügen" className="-mr-2 grid size-11 place-items-center rounded-lg"><Plus className="size-5" strokeWidth={1.5} /></Link>
         </div>
-        {data.activities.length > 0 && (
+        {activities.length > 0 && (
           <ul className="border-t">
-            {data.activities.map((a) => (
+            {activities.map((a) => (
               <li key={a.id} className="flex min-h-14 items-center gap-3 border-b last:border-0">
                 <span className="min-w-0 flex-1"><span className="block truncate">{a.name}</span>{a.minutes !== undefined && <span className="text-sm text-muted-foreground">{fmt(a.minutes)} Minuten</span>}</span>
                 <span className="tabular-nums">{fmt(a.kcal)}</span>

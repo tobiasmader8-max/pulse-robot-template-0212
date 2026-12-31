@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, importBackup, parseBackup } from "@/lib/backup";
 import { pair, pull, replacedBy, unpair, validCode } from "@/lib/bridge";
 import { addDays, todayISO } from "@/lib/dates";
-import { db, setDay } from "@/lib/db";
+import { db, isShort, setDay } from "@/lib/db";
 import { dayGoal, ensureDefaults } from "@/lib/goal";
 
 const CODE = "abcdefghijklmnopqrstuv-_";
@@ -90,6 +90,17 @@ describe("Verbindung zu Pulswerk", () => {
     await setDay(today, { type: "rest" });
     await pull();
     expect((await db.days.get(today))?.type).toBe("rest");
+  });
+  it("zählt kurze Einheiten mit, meldet sie aber nicht", async () => {
+    const today = todayISO(), at = new Date(`${today}T12:00:00`).getTime() / 1000;
+    offer = [];
+    await pair(CODE);
+    offer = [{ ...run, id: "k", minutes: 14, start: at }, { ...run, id: "l", minutes: 15, start: at + 7200 }];
+    expect(await pull()).toEqual(["Laufen"]);
+    const day = await db.activities.toArray();
+    expect(day.map(isShort)).toEqual([true, false]);
+    expect(dayGoal([{ ...(await db.targets.toArray())[0], from: "2026-01-01" }], today, "fit", day, (await db.settings.get("me"))!)!.training).toBe(day[0].kcal + day[1].kcal);
+    expect(isShort({ minutes: 10 })).toBe(false);
   });
   it("zählt dasselbe Training aus einer FIT-Datei nicht doppelt", async () => {
     const fit = { id: "fit:1", date, name: "Freistil", minutes: 58, kcal: 300, createdAt: start * 1000 + 40_000, fit: true };
