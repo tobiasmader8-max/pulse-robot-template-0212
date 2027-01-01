@@ -45,6 +45,11 @@ describe("Antworten für das Tagebuch", () => {
     expect(a.yes).toEqual(expect.arrayContaining(["fleisch", "alkohol"]));
     expect(a.no).toEqual(["vegan", "vegetarisch"]);
   });
+  it("meldet den Überschuss schon am laufenden Tag, sobald das Ziel deutlich überschritten ist", () => {
+    const late = (kcal: number) => ask([eat("Reis", "lunch", 13, kcal)], { open: true });
+    expect([late(2700).yes.includes("ueberschuss"), late(2700).no.includes("defizit"), late(2500).yes.includes("ueberschuss")]).toEqual([true, true, false]);
+    expect(late(2700).kcal).toBeUndefined();
+  });
   it("lässt offen, was hinter „Nur Kalorien“ steckt", () => {
     const a = ask([...day, eat("Kantine", "snack", 15, 300, { unit: "quick" })]);
     expect(["fleisch", "vegetarisch", "alkohol"].map((id) => of(a, id))).toEqual([null, null, null]);

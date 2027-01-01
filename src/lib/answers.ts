@@ -75,6 +75,8 @@ function parts(e: Entry, recipes: Map<string, Recipe>): Item[] {
 
 /** Ab dieser Uhrzeit gilt Essen als spät, Koffein am Nachmittag ab 16 Uhr. */
 const LATE = 21, AFTERNOON = 16;
+/** Bis zu diesem Abstand gilt das Ziel als getroffen, wie in Pulswerk. */
+const OVER = 150;
 type Day = { date: ISODate; entries: Entry[]; goal?: Targets & { budget: number }; /** Als unvollständig markiert oder noch nicht vorbei. */ open: boolean; /** Üblicher Zucker der letzten Wochen überschritten, null ohne Vergleich. */ sweet: boolean | null };
 
 /**
@@ -115,6 +117,8 @@ export function answersOf({ date, entries, goal, open, sweet }: Day, recipes: Ma
   if (g !== null) told("gemuese", g >= 400);
   if (goal && total.protein !== undefined) say("protein", total.protein >= goal.protein || (known ? false : null));
   if (known && total.carbs !== undefined && kcal) { say("kohlenhydrate", (total.carbs * 4) / kcal >= 0.55); say("lowcarb", total.carbs < 130); }
+  // Gegessenes wird nicht weniger: Deutlich über dem Ziel steht der Überschuss schon am laufenden Tag fest.
+  if (!full && goal && kcal > goal.budget + OVER) { yes.add("ueberschuss"); no.add("defizit"); }
   return { yes: [...yes].sort(), no: [...no].sort(), ...(full && { kcal: Math.round(kcal), ...(goal && { goal: Math.round(goal.budget) }) }) };
 }
 
